@@ -15,11 +15,11 @@ type stub struct {
 	cmd  string
 }
 
-func (s *stub) Name() string                { return s.name }
-func (s *stub) Def() provider.ToolSchema    { return provider.ToolSchema{Name: s.name} }
-func (s *stub) Preview(*Request) string     { return s.cmd }
-func (s *stub) Mutating() bool              { return s.mut }
-func (s *stub) FilePath(r *Request) string  { return tool_FilePath(r) }
+func (s *stub) Name() string               { return s.name }
+func (s *stub) Def() provider.ToolSchema   { return provider.ToolSchema{Name: s.name} }
+func (s *stub) Preview(*Request) string    { return s.cmd }
+func (s *stub) Mutating() bool             { return s.mut }
+func (s *stub) FilePath(r *Request) string { return tool_FilePath(r) }
 func (s *stub) Execute(context.Context, *Request) Result {
 	return Result{Data: "ok"}
 }

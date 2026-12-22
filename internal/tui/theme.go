@@ -18,6 +18,7 @@ var (
 	borderCol = lipgloss.Color("#4a3d40")
 
 	StylePrompt    = lipgloss.NewStyle().Foreground(pink).Bold(true)
+	axolBody       = lipgloss.NewStyle().Foreground(pink)
 	StyleUser      = lipgloss.NewStyle().Foreground(fg)
 	StyleInfo      = lipgloss.NewStyle().Foreground(teal)
 	StyleWarn      = lipgloss.NewStyle().Foreground(amber)

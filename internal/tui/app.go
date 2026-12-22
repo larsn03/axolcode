@@ -20,7 +20,7 @@ import (
 )
 
 // Version is set via ldflags at build time.
-var Version = "0.1.0-dev"
+var Version = "0.2.0-dev"
 
 // Messages exchanged with the agent goroutine.
 type (
@@ -73,6 +73,7 @@ type App struct {
 	perm     *permState
 	question *questionState
 	picker   *pickerState
+	cmp      cmpState
 
 	status   string
 	quitting bool
@@ -259,6 +260,10 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return a, nil
 		case "esc":
+			if a.cmp.on {
+				a.closeCmp()
+				return a, nil
+			}
 			if a.busy {
 				a.sess.Cancel()
 				a.setStatus("interrupting…")
@@ -268,6 +273,10 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return a, nil
 		case "enter":
+			if a.cmp.on && !a.cmpSelectedExact() {
+				a.cmpAccept()
+				return a, nil
+			}
 			if a.busy && a.question == nil {
 				a.setStatus("still working — ESC to interrupt")
 				return a, nil
@@ -291,15 +300,32 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			a.input.Reset()
 			handled, cmd := a.handleCommand(text)
 			if handled {
+				a.closeCmp()
 				a.refresh()
 				return a, cmd
 			}
 			a.startTurn(text)
+			a.closeCmp()
 			return a, nil
 		case "pgup":
 			a.pinned = false
 			a.viewport.LineUp(20)
 			return a, nil
+		case "tab":
+			if a.cmp.on {
+				a.cmpAccept()
+				return a, nil
+			}
+		case "up":
+			if a.cmp.on {
+				a.cmpMove(-1)
+				return a, nil
+			}
+		case "down":
+			if a.cmp.on {
+				a.cmpMove(1)
+				return a, nil
+			}
 		case "pgdown", "f":
 			a.viewport.LineDown(20)
 			a.checkPin()
@@ -310,6 +336,7 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var cmd tea.Cmd
 	a.input, cmd = a.input.Update(msg)
 	a.resizeInput()
+	a.updateCmp()
 	return a, cmd
 }
 
@@ -351,6 +378,9 @@ func (a *App) View() string {
 		sb.WriteString(a.statusLine())
 		sb.WriteString("\n")
 		sb.WriteString(a.inputView())
+		if a.cmp.on {
+			sb.WriteString(a.cmpView())
+		}
 	}
 	return sb.String()
 }
@@ -362,7 +392,7 @@ func (a *App) resize() {
 		a.w = 40
 	}
 	inputH := a.input.Height()
-	used := lipgloss.Height(a.header()) + 1 /* vp nl */ + 1 + inputH + 1 + 1
+	used := lipgloss.Height(a.header()) + 1 /* vp nl */ + 1 + inputH + 1 + 1 + a.cmpHeight()
 	vpH := a.h - used
 	if vpH < 3 {
 		vpH = 3
@@ -413,7 +443,7 @@ func (a *App) statusLine() string {
 	if !a.pinned {
 		return StyleFaint.Render("[f] back to live · history above")
 	}
-	return StyleFaint.Render("❯ type · /help · ctrl+c quit")
+	return StyleFaint.Render("❯ type · /help · tab complete · ctrl+c quit")
 }
 
 func (a *App) inputView() string {
@@ -615,7 +645,7 @@ func ctxBar(used, window int) string {
 		col = amber
 	}
 	st := lipgloss.NewStyle().Foreground(col)
-	return st.Render(strings.Repeat("▮", filled)) + StyleFaint.Render(strings.Repeat("▯", width-filled))
+	return st.Render(strings.Repeat("#", filled)) + StyleFaint.Render(strings.Repeat("·", width-filled))
 }
 
 func usageBar(used, window int) string {

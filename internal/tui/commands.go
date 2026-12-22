@@ -13,6 +13,36 @@ import (
 	"github.com/larsn03/axolcode/internal/tool"
 )
 
+type cmdEntry struct {
+	name string // "/model [ref]" — args after the first space
+	desc string
+}
+
+// slashCmds feeds both /help and the inline autocompletion.
+var slashCmds = []cmdEntry{
+	{"/help", "show commands & keys"},
+	{"/model [ref]", "list or set model"},
+	{"/mode [name]", "manual · accept_edits · plan · yolo"},
+	{"/skill:<name> [txt]", "load a skill bundle"},
+	{"/skills", "list discovered skills"},
+	{"/resume", "pick a previous session to continue"},
+	{"/compact [focus]", "summarize older context now"},
+	{"/context", "where the context window is spent"},
+	{"/mcp", "MCP server status"},
+	{"/todos", "current todo list"},
+	{"/clear", "fresh transcript (same session)"},
+	{"/version", "build info"},
+	{"/exit", "quit (or ctrl+c)"},
+}
+
+// baseName strips the argument part: "/model [ref]" → "/model".
+func (e cmdEntry) baseName() string {
+	if i := strings.IndexByte(e.name, ' '); i > 0 {
+		return e.name[:i]
+	}
+	return e.name
+}
+
 // handleCommand runs built-in slash commands. Returns handled=false for
 // plain prompts.
 func (a *App) handleCommand(text string) (bool, tea.Cmd) {
@@ -84,7 +114,8 @@ const helpText = `Commands
   /exit               quit (or ctrl+c)
 
 Keys
-  enter send · esc interrupt/clear · ctrl+c quit · pgup/f scroll history
+  enter send · tab complete commands · ↑↓ pick candidate · esc interrupt/clear
+  ctrl+c quit · pgup/f scroll history
   y/n/a on permission prompts (a = always-allow the suggested rule)`
 
 func (a *App) cmdModel(rest string) {

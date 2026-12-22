@@ -8,23 +8,33 @@ import (
 	"github.com/larsn03/axolcode/internal/config"
 )
 
-// axolotl is the splash mascot — a pink amphibian with external gills.
+// axolotlArt is the splash mascot: a pink axolotl seen from the front, six
+// feathery external gills fanning out beside the head, tail curling to the
+// right. Filled cells render in soft pink, feature cells (eyes, mouth, tail)
+// in bold pink.
 const axolotlArt = `
-              .-""""-.
-         .-"" |  @ @  ""-..        .-.
-        /     '._  _  _.  ""--...-""  ""-.
-       |   .-""" -------  ""--.  .-"""-.  \
-        \ /   ___________      ""       \  |
-         |  /           \    o    o      | |
-         \_/   __   __   \    '-'       /  /
-          \   /  \_/  \   '----------""  /
-           |  \__/ \__/  /           .-"
-            \  ______   /    .-------"
-             |"""""""|  |   /
-             |_______|  '--'
-            /   |   \   /
-           '----'----'-'
-          gills out · code in
+  .,,,                                                    ,,,.
+   ,,,.                                                  .,,,
+  ,,,,,.                                                .,,,,,
+  .,,,,,,                                              ,,,,,,.
+    ,.,,,,,               .,,,,,,,,,,.               ,,,,,.,
+..  ,,,,,,,,,.       .,,,,,,,,,,,,,,,,,,,,.       .,,,,,,,,,  ..
+,,,       ,,,,,,   ,,,,,,,,,,,,,,,,,,,,,,,,,,   ,,,,,,       ,,,
+,,,,,       .,,, ,,,,,,,,,,,,,,,,,,,,,,,,,,,,,. ,,,.       ,,,,,
+ ,,,,,.         ,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,         .,,,,,
+ ,,,,,,,,,..   ,,,,,,,,,:::,,,,,,,,,,:c,,,,,,,,,,   ..,,,,,,,,,
+      ,,,,,,,,,,,,,,,,,XXXcX,,,,,,,:XXcX:,,,,,,,,,,,,,,,,,
+           ...,,,,,,,,,XXXXX,,,,,,,cXXXXc,,,,,,,,,...
+              ,,,,,,,,,,::,.........,cc,,,,,,,,,,,
+     .,,  ..,,,,,,,,,,,.............,:.,,,,,,,,,,,,,..  ,,.
+  .,,,,,,,,,,,,,,,,,,..,XXo,.....,cXXX,.,,,,,,,,,,,,,,,,,,,,,.
+  .,,,,,,,.   .,,,,,....:oXXoXXXoXXXc....,,,,,,,,::::,,,,,,,,.
+,,,,,.         ,,,,,,....................,,,,,,,::::::::, .,,,,,
+,,,,            .,,,,,.................,,,,,,,,.::::::::::  ,,,,
+.,.               ,,,,,,.............,,,,,,,,, ,:::::::::::  .,.
+                    ,,,,,,,,,,,,,,,,,,,,,,,,      .,,::::::
+                       .,,,,,,,,,,,,,,,,.              ,:::
+                             ......                      ,:
 `
 
 var axolotlTips = []string{
@@ -38,23 +48,42 @@ var axolotlTips = []string{
 	"/resume brings old sessions back to life.",
 	"Plan mode: read-only, thinking-first.",
 	"Local models welcome: point a provider at Ollama or llama.cpp.",
+	"Tab completes slash commands while you type.",
+}
+
+// renderArt paints the mascot: feature cells bold pink, body cells pink.
+func renderArt() string {
+	features := "Xco#:;|+*"
+	var sb strings.Builder
+	for _, line := range strings.Split(strings.Trim(axolotlArt, "\n"), "\n") {
+		for _, r := range line {
+			switch {
+			case strings.ContainsRune(features, r):
+				sb.WriteString(StylePrompt.Render(string(r)))
+			case r == '.' || r == ',' || r == '·':
+				sb.WriteString(axolBody.Render(string(r)))
+			default:
+				sb.WriteRune(r)
+			}
+		}
+		sb.WriteString("\n")
+	}
+	return strings.TrimRight(sb.String(), "\n")
 }
 
 // Splash renders the startup banner.
 func Splash(cfg *config.Config, width int) string {
-	lines := strings.Split(strings.TrimRight(axolotlArt, "\n"), "\n")
+	_ = cfg
+	_ = width
 	tip := tips[seededRandIntn(len(tips))]
-	words := fmt.Sprintf("AxolCode %s — a terminal agent that grows things back", Version)
 	var sb strings.Builder
-	for _, l := range lines {
-		sb.WriteString(StylePrompt.Render(l))
-		sb.WriteString("\n")
-	}
-	sb.WriteString(StyleInfo.Render(words))
+	sb.WriteString(renderArt())
+	sb.WriteString("\n")
+	sb.WriteString(StylePrompt.Render("gills out · code in"))
+	sb.WriteString("\n")
+	sb.WriteString(StyleInfo.Render(fmt.Sprintf("AxolCode %s — a terminal agent that grows things back", Version)))
 	sb.WriteString("  ")
 	sb.WriteString(StyleFaint.Render("· " + tip))
-	_ = width
-	_ = seededRandIntn
 	return sb.String()
 }
 
@@ -66,5 +95,3 @@ var seededRandIntn = rand.Intn
 func IdleLine() string {
 	return StyleFaint.Render("… the axolotl waits, utterly calm")
 }
-
-var _ = fmt.Sprint
