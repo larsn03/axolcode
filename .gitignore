@@ -1,0 +1,11 @@
+# internal design notes — never publish
+SPEC.md
+
+# build output
+/bin/
+dist/
+*.exe
+
+# dev leftovers
+*.log
+.env
