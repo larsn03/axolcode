@@ -72,9 +72,9 @@ func NewRegistry(cfg *config.Config, be backend.Backend, state SessionState) *Re
 	return &Registry{cfg: cfg, be: be, state: state, tools: map[string]Tool{}}
 }
 
-func (r *Registry) Cfg() *config.Config          { return r.cfg }
-func (r *Registry) Backend() backend.Backend     { return r.be }
-func (r *Registry) State() SessionState          { return r.state }
+func (r *Registry) Cfg() *config.Config      { return r.cfg }
+func (r *Registry) Backend() backend.Backend { return r.be }
+func (r *Registry) State() SessionState      { return r.state }
 
 func (r *Registry) Add(t Tool) {
 	if _, ok := r.tools[t.Name()]; !ok {

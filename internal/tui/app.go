@@ -24,9 +24,9 @@ var Version = "0.1.0-dev"
 
 // Messages exchanged with the agent goroutine.
 type (
-	evtMsg     struct{ ev agentcore.Event }
-	doneMsg    struct{ err error }
-	permMsg    struct {
+	evtMsg  struct{ ev agentcore.Event }
+	doneMsg struct{ err error }
+	permMsg struct {
 		req   agentcore.PermissionRequest
 		reply chan agentcore.PermissionReply
 	}
@@ -424,16 +424,16 @@ func (a *App) inputView() string {
 func (a *App) permView() string {
 	p := a.perm.req
 	var sb strings.Builder
-	sb.WriteString(StyleWarn.Render("permission · "+p.Reason))
+	sb.WriteString(StyleWarn.Render("permission · " + p.Reason))
 	sb.WriteString("  ")
-	sb.WriteString(StyleFaint.Render("host: "+p.Host))
+	sb.WriteString(StyleFaint.Render("host: " + p.Host))
 	sb.WriteString("\n")
-	sb.WriteString(StyleToolName.Render("  "+p.Tool))
+	sb.WriteString(StyleToolName.Render("  " + p.Tool))
 	sb.WriteString("  ")
 	sb.WriteString(StyleUser.Render(truncate(p.Preview, a.w-12)))
 	if p.Path != "" {
 		sb.WriteString("\n")
-		sb.WriteString(StyleFaint.Render("  path: "+p.Path))
+		sb.WriteString(StyleFaint.Render("  path: " + p.Path))
 	}
 	sb.WriteString("\n")
 	sb.WriteString(StylePrompt.Render("  [y] yes · [a] always: "))
@@ -445,7 +445,7 @@ func (a *App) permView() string {
 func (a *App) questionView() string {
 	q := a.question.q
 	var sb strings.Builder
-	sb.WriteString(StyleInfo.Render("? "+q.Text))
+	sb.WriteString(StyleInfo.Render("? " + q.Text))
 	for i, o := range q.Options {
 		if i < 9 {
 			sb.WriteString(fmt.Sprintf("\n  %s %s", StylePrompt.Render(fmt.Sprintf("%d)", i+1)), StyleUser.Render(o)))

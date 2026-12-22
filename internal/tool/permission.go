@@ -21,13 +21,13 @@ type Decision struct {
 
 // dangerousBash lists command patterns that always require confirmation.
 var dangerousBash = regexp.MustCompile(
-	"(?:^|[\\s;&|`(])(?:"+
-		"sudo\\s|rm\\s+-[a-z]*[rf]|mkfs\\.|dd\\s+if=|>[[:space:]]*/dev/sd|"+
-		"chmod\\s+-R\\s+777|chown\\s+-R|"+
-		"shutdown|reboot|systemctl\\s+(stop|disable)|"+
-		"git\\s+push\\s+--force|git\\s+reset\\s+--hard|"+
-		"[|]\\s*(?:ba)?sh\b|"+
-		"npm\\s+publish|docker\\s+system\\s+prune"+
+	"(?:^|[\\s;&|`(])(?:" +
+		"sudo\\s|rm\\s+-[a-z]*[rf]|mkfs\\.|dd\\s+if=|>[[:space:]]*/dev/sd|" +
+		"chmod\\s+-R\\s+777|chown\\s+-R|" +
+		"shutdown|reboot|systemctl\\s+(stop|disable)|" +
+		"git\\s+push\\s+--force|git\\s+reset\\s+--hard|" +
+		"[|]\\s*(?:ba)?sh\b|" +
+		"npm\\s+publish|docker\\s+system\\s+prune" +
 		")")
 
 // Check evaluates config rules and mode for one call.

@@ -29,11 +29,11 @@ func (b *Bash) Def() provider.ToolSchema {
 		Params: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"command": map[string]any{"type": "string", "description": "Shell command (bash) to run"},
-				"dir":     map[string]any{"type": "string", "description": "Working directory (default: project root)"},
-				"timeout_seconds": map[string]any{"type": "integer", "description": "Max runtime; killed on expiry"},
+				"command":           map[string]any{"type": "string", "description": "Shell command (bash) to run"},
+				"dir":               map[string]any{"type": "string", "description": "Working directory (default: project root)"},
+				"timeout_seconds":   map[string]any{"type": "integer", "description": "Max runtime; killed on expiry"},
 				"run_in_background": map[string]any{"type": "boolean", "description": "Start detached; read later with bash_output"},
-				"description": map[string]any{"type": "string", "description": "Short imperative note, e.g. 'Compile project'"},
+				"description":       map[string]any{"type": "string", "description": "Short imperative note, e.g. 'Compile project'"},
 			},
 			"required": []string{"command"},
 		},
@@ -43,7 +43,7 @@ func (b *Bash) Def() provider.ToolSchema {
 func (b *Bash) Preview(req *tool.Request) string {
 	return tool.FirstLine(tool.GetString(req.Input, "command"), 120)
 }
-func (b *Bash) Mutating() bool { return true }
+func (b *Bash) Mutating() bool                { return true }
 func (b *Bash) FilePath(*tool.Request) string { return "" }
 
 func (b *Bash) Execute(ctx context.Context, req *tool.Request) tool.Result {
@@ -110,7 +110,7 @@ func (b *BashOutput) Def() provider.ToolSchema {
 func (b *BashOutput) Preview(req *tool.Request) string {
 	return "read task " + tool.GetString(req.Input, "task")
 }
-func (b *BashOutput) Mutating() bool             { return false }
+func (b *BashOutput) Mutating() bool                { return false }
 func (b *BashOutput) FilePath(*tool.Request) string { return "" }
 
 func (b *BashOutput) Execute(ctx context.Context, req *tool.Request) tool.Result {

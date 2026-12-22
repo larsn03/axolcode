@@ -41,16 +41,16 @@ type Event struct {
 type EventKind string
 
 const (
-	EvDelta         EventKind = "delta"    // streaming text chunk
-	EvAssistantEnd  EventKind = "assistant" // full assistant text ready
-	EvToolStart     EventKind = "tool_start"
-	EvToolEnd       EventKind = "tool_end"
-	EvPermission    EventKind = "permission"
-	EvQuestion      EventKind = "question"
-	EvInfo          EventKind = "info"
-	EvError         EventKind = "error"
-	EvUsage         EventKind = "usage"
-	EvCompact       EventKind = "compact"
+	EvDelta        EventKind = "delta"     // streaming text chunk
+	EvAssistantEnd EventKind = "assistant" // full assistant text ready
+	EvToolStart    EventKind = "tool_start"
+	EvToolEnd      EventKind = "tool_end"
+	EvPermission   EventKind = "permission"
+	EvQuestion     EventKind = "question"
+	EvInfo         EventKind = "info"
+	EvError        EventKind = "error"
+	EvUsage        EventKind = "usage"
+	EvCompact      EventKind = "compact"
 )
 
 // PermissionRequest is shown by the UI.
@@ -77,12 +77,12 @@ type Question struct {
 
 // Session is one conversation with one model over one backend.
 type Session struct {
-	ID       string
-	Cfg      *config.Config
-	Be       backend.Backend
-	Reg      *tool.Registry
-	Hooks    *hooks.Runner
-	Store    *session.Store // nil → no persistence
+	ID    string
+	Cfg   *config.Config
+	Be    backend.Backend
+	Reg   *tool.Registry
+	Hooks *hooks.Runner
+	Store *session.Store // nil → no persistence
 
 	mu        sync.Mutex
 	prov      provider.Provider
@@ -97,8 +97,8 @@ type Session struct {
 	envInfo   string // cached environment block
 
 	// UI callbacks (nil → defaults: deny permissions, no answers).
-	Ask      func(PermissionRequest) PermissionReply
-	AskQ     func(Question) string
+	Ask  func(PermissionRequest) PermissionReply
+	AskQ func(Question) string
 
 	lastSystem string
 	cancelMu   sync.Mutex
@@ -108,15 +108,15 @@ type Session struct {
 // New builds a session and registers tools.
 func New(cfg *config.Config, be backend.Backend, store *session.Store, prov provider.Provider, provName, modelID string, spec *config.ModelSpec) (*Session, error) {
 	s := &Session{
-		ID:       session.NewID(),
-		Cfg:      cfg,
-		Be:       be,
-		Store:    store,
-		prov:     prov,
-		provName: provName,
-		model:    modelID,
+		ID:        session.NewID(),
+		Cfg:       cfg,
+		Be:        be,
+		Store:     store,
+		prov:      prov,
+		provName:  provName,
+		model:     modelID,
 		modelSpec: spec,
-		mode:     cfg.Permissions.Mode,
+		mode:      cfg.Permissions.Mode,
 	}
 	s.Hooks = hooks.New(cfg.Hooks)
 	s.Reg = tool.NewRegistry(cfg, be, s)
@@ -139,7 +139,7 @@ func New(cfg *config.Config, be backend.Backend, store *session.Store, prov prov
 
 // ---- accessors ----
 
-func (s *Session) ModelRef() string  { return s.provName + "/" + s.model }
+func (s *Session) ModelRef() string { return s.provName + "/" + s.model }
 func (s *Session) Mode() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -288,7 +288,7 @@ func (s *Session) estimateLocked() int {
 	n := len(s.lastSystem)
 	for _, m := range s.msgs {
 		n += len(m.Text)
-				for _, tc := range m.Calls {
+		for _, tc := range m.Calls {
 			n += 60 + len(tc.Name) + len(tc.Args)
 		}
 	}

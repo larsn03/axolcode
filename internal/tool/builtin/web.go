@@ -43,7 +43,7 @@ func (t *WebSearch) Def() provider.ToolSchema {
 func (t *WebSearch) Preview(req *tool.Request) string {
 	return tool.FirstLine(tool.GetString(req.Input, "query"), 100)
 }
-func (t *WebSearch) Mutating() bool               { return false }
+func (t *WebSearch) Mutating() bool                { return false }
 func (t *WebSearch) FilePath(*tool.Request) string { return "" }
 
 func (t *WebSearch) Execute(ctx context.Context, req *tool.Request) tool.Result {
@@ -104,7 +104,7 @@ func (t *WebFetch) Def() provider.ToolSchema {
 func (t *WebFetch) Preview(req *tool.Request) string {
 	return tool.FirstLine(tool.GetString(req.Input, "url"), 100)
 }
-func (t *WebFetch) Mutating() bool               { return false }
+func (t *WebFetch) Mutating() bool                { return false }
 func (t *WebFetch) FilePath(*tool.Request) string { return "" }
 
 var (

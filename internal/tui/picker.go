@@ -190,4 +190,3 @@ func (a *App) doResume(sum session.Summary) {
 		a.prog.Send(resumeDoneMsg{sess: sess, sum: sum, err: err})
 	}
 }
-

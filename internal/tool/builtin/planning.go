@@ -18,7 +18,7 @@ func (t *Todo) Name() string { return "todo" }
 
 func (t *Todo) Def() provider.ToolSchema {
 	return provider.ToolSchema{
-		Name: "todo",
+		Name:        "todo",
 		Description: "Replace the session todo list. Use for any task needing 3+ steps: mark exactly one item in_progress at a time, flip to complete as you finish. Returns the rendered list.",
 		Params: map[string]any{
 			"type": "object",
@@ -43,7 +43,7 @@ func (t *Todo) Def() provider.ToolSchema {
 func (t *Todo) Preview(req *tool.Request) string {
 	return fmt.Sprintf("set %d todo item(s)", len(tool.GetMaps(req.Input, "todos")))
 }
-func (t *Todo) Mutating() bool               { return false } // session scratchpad, no side effects
+func (t *Todo) Mutating() bool                { return false } // session scratchpad, no side effects
 func (t *Todo) FilePath(*tool.Request) string { return "" }
 
 func (t *Todo) Execute(ctx context.Context, req *tool.Request) tool.Result {
@@ -123,7 +123,7 @@ func (t *AskUser) Def() provider.ToolSchema {
 func (t *AskUser) Preview(req *tool.Request) string {
 	return tool.FirstLine(tool.GetString(req.Input, "question"), 100)
 }
-func (t *AskUser) Mutating() bool               { return false }
+func (t *AskUser) Mutating() bool                { return false }
 func (t *AskUser) FilePath(*tool.Request) string { return "" }
 
 func (t *AskUser) Execute(ctx context.Context, req *tool.Request) tool.Result {

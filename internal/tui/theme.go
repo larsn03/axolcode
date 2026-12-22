@@ -27,11 +27,11 @@ var (
 	StyleToolName  = lipgloss.NewStyle().Foreground(pink).Bold(true)
 	StyleToolOK    = lipgloss.NewStyle().Foreground(green)
 	StyleSubtleBox = lipgloss.NewStyle().
-				Foreground(fgDim).
-				Background(bgSubtle).
-				Padding(0, 1).
-				Border(lipgloss.RoundedBorder()).
-				BorderForeground(borderCol)
+			Foreground(fgDim).
+			Background(bgSubtle).
+			Padding(0, 1).
+			Border(lipgloss.RoundedBorder()).
+			BorderForeground(borderCol)
 	StyleMode = map[string]lipgloss.Style{
 		"manual":       lipgloss.NewStyle().Foreground(teal).Bold(true),
 		"accept_edits": lipgloss.NewStyle().Foreground(green).Bold(true),

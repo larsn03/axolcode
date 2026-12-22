@@ -36,7 +36,7 @@ func (t *Glob) Def() provider.ToolSchema {
 func (t *Glob) Preview(req *tool.Request) string {
 	return tool.FirstLine(tool.GetString(req.Input, "pattern"), 100)
 }
-func (t *Glob) Mutating() bool               { return false }
+func (t *Glob) Mutating() bool                { return false }
 func (t *Glob) FilePath(*tool.Request) string { return "" }
 
 func (t *Glob) Execute(ctx context.Context, req *tool.Request) tool.Result {
@@ -75,13 +75,13 @@ func (t *Grep) Def() provider.ToolSchema {
 		Params: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"pattern":      map[string]any{"type": "string", "description": "Regex (ripgrep syntax)"},
-				"path":         map[string]any{"type": "string", "description": "File or directory to search (default project root)"},
-				"glob":         map[string]any{"type": "string", "description": "Filter files, e.g. \"*.go\""},
-				"output_mode":  map[string]any{"type": "string", "enum": []string{"content", "files_with_matches", "count"}},
-				"i":            map[string]any{"type": "boolean", "description": "Case-insensitive"},
-				"context":      map[string]any{"type": "integer", "description": "Context lines around matches (content mode)"},
-				"head_limit":   map[string]any{"type": "integer", "description": "Max output lines (default 200)"},
+				"pattern":     map[string]any{"type": "string", "description": "Regex (ripgrep syntax)"},
+				"path":        map[string]any{"type": "string", "description": "File or directory to search (default project root)"},
+				"glob":        map[string]any{"type": "string", "description": "Filter files, e.g. \"*.go\""},
+				"output_mode": map[string]any{"type": "string", "enum": []string{"content", "files_with_matches", "count"}},
+				"i":           map[string]any{"type": "boolean", "description": "Case-insensitive"},
+				"context":     map[string]any{"type": "integer", "description": "Context lines around matches (content mode)"},
+				"head_limit":  map[string]any{"type": "integer", "description": "Max output lines (default 200)"},
 			},
 			"required": []string{"pattern"},
 		},
@@ -91,7 +91,7 @@ func (t *Grep) Def() provider.ToolSchema {
 func (t *Grep) Preview(req *tool.Request) string {
 	return tool.FirstLine(tool.GetString(req.Input, "pattern"), 100)
 }
-func (t *Grep) Mutating() bool               { return false }
+func (t *Grep) Mutating() bool                { return false }
 func (t *Grep) FilePath(*tool.Request) string { return "" }
 
 func (t *Grep) Execute(ctx context.Context, req *tool.Request) tool.Result {

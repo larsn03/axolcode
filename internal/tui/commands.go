@@ -53,7 +53,7 @@ func (a *App) handleCommand(text string) (bool, tea.Cmd) {
 		if strings.HasPrefix(cmd, "/skill:") {
 			return true, a.cmdSkill(strings.TrimPrefix(cmd, "/skill:"), rest)
 		}
-		a.addSection(StyleErr.Render("unknown command "+cmd+" — /help"))
+		a.addSection(StyleErr.Render("unknown command " + cmd + " — /help"))
 	}
 	return true, nil
 }
@@ -114,10 +114,10 @@ func (a *App) cmdModel(rest string) {
 
 func (a *App) cmdMode(rest string) {
 	modes := map[string]string{
-		"manual": "ask before each mutation",
+		"manual":       "ask before each mutation",
 		"accept_edits": "auto-approve file edits, ask for bash",
-		"plan": "read-only mode — perfect for planning",
-		"yolo": "act first, no prompts (deny rules still apply)",
+		"plan":         "read-only mode — perfect for planning",
+		"yolo":         "act first, no prompts (deny rules still apply)",
 	}
 	if rest == "" {
 		var names []string
@@ -159,7 +159,7 @@ func (a *App) cmdContext() {
 		msgTok = 0
 	}
 	fmt.Fprintf(&sb, "  %-16s %s\n", "conversation", fmtK(msgTok))
-	sb.WriteString(StyleFaint.Render("provider-reported totals where available; compact runs automatically at "+
+	sb.WriteString(StyleFaint.Render("provider-reported totals where available; compact runs automatically at " +
 		fmt.Sprintf("%d%%", a.cfg.Agent.CompactAtPercent)))
 	a.addSection(sb.String())
 }

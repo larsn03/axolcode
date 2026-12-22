@@ -48,7 +48,7 @@ func (t *Skill) Def() provider.ToolSchema {
 func (t *Skill) Preview(req *tool.Request) string {
 	return tool.FirstLine(tool.GetString(req.Input, "name"), 60)
 }
-func (t *Skill) Mutating() bool               { return false }
+func (t *Skill) Mutating() bool                { return false }
 func (t *Skill) FilePath(*tool.Request) string { return "" }
 
 func (t *Skill) Execute(ctx context.Context, req *tool.Request) tool.Result {

@@ -52,7 +52,7 @@ func Splash(cfg *config.Config, width int) string {
 	}
 	sb.WriteString(StyleInfo.Render(words))
 	sb.WriteString("  ")
-	sb.WriteString(StyleFaint.Render("· "+tip))
+	sb.WriteString(StyleFaint.Render("· " + tip))
 	_ = width
 	_ = seededRandIntn
 	return sb.String()

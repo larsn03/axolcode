@@ -13,9 +13,9 @@ import (
 
 // Manager owns the connected MCP servers and their registry adapters.
 type Manager struct {
-	mu       sync.Mutex
-	clients  map[string]*Client
-	Errors   map[string]string // server name → connection error
+	mu      sync.Mutex
+	clients map[string]*Client
+	Errors  map[string]string // server name → connection error
 }
 
 // ConnectAll connects every enabled MCP server; failures are collected, not

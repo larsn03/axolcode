@@ -20,7 +20,7 @@ func (t *ReadFile) Name() string { return "read_file" }
 
 func (t *ReadFile) Def() provider.ToolSchema {
 	return provider.ToolSchema{
-		Name: "read_file",
+		Name:        "read_file",
 		Description: `Read a text file from the active host. Output is "line<TAB>content", 2000 lines max per call; continue with offset.`,
 		Params: map[string]any{
 			"type": "object",
@@ -94,7 +94,7 @@ func (t *WriteFile) Name() string { return "write_file" }
 
 func (t *WriteFile) Def() provider.ToolSchema {
 	return provider.ToolSchema{
-		Name: "write_file",
+		Name:        "write_file",
 		Description: "Create a new file or completely overwrite an existing one. For surgical changes to existing files prefer edit_file.",
 		Params: map[string]any{
 			"type": "object",
@@ -139,7 +139,7 @@ func (t *EditFile) Name() string { return "edit_file" }
 
 func (t *EditFile) Def() provider.ToolSchema {
 	return provider.ToolSchema{
-		Name: "edit_file",
+		Name:        "edit_file",
 		Description: "Apply one or more exact find-and-replace edits to an existing file in a single atomic step. Every oldText must be unique in the file (or replace_all=true). Edits apply in order; the file is only written if all succeed.",
 		Params: map[string]any{
 			"type": "object",
@@ -150,9 +150,9 @@ func (t *EditFile) Def() provider.ToolSchema {
 					"items": map[string]any{
 						"type": "object",
 						"properties": map[string]any{
-							"old_text":     map[string]any{"type": "string", "description": "Exact text to find (with real indentation)"},
-							"new_text":     map[string]any{"type": "string", "description": "Replacement text"},
-							"replace_all":  map[string]any{"type": "boolean", "description": "Replace every occurrence (default false)"},
+							"old_text":    map[string]any{"type": "string", "description": "Exact text to find (with real indentation)"},
+							"new_text":    map[string]any{"type": "string", "description": "Replacement text"},
+							"replace_all": map[string]any{"type": "boolean", "description": "Replace every occurrence (default false)"},
 						},
 						"required": []string{"old_text", "new_text"},
 					},

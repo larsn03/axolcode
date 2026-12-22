@@ -283,10 +283,10 @@ type ToolDef struct {
 
 // Client is one connected MCP server.
 type Client struct {
-	tr      transport
-	Name    string
-	Info    string
-	Tools   []ToolDef
+	tr    transport
+	Name  string
+	Info  string
+	Tools []ToolDef
 }
 
 // Connect establishes the transport, performs the initialize handshake and
