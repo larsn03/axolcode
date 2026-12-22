@@ -6,7 +6,7 @@ set -euo pipefail
 REPO="larsn03/axolcode"
 BIN="axol"
 PREFIX="${AXOLCODE_PREFIX:-$HOME/.local/bin}"
-raw() { printf '\033[%sm%s\033[0m' "$1" "$2"; }
+raw() { printf '\033[%sm%s\033[0m' "${1:-}" "${2:-}"; }
 
 os="$(uname -s | tr '[:upper:]' '[:lower:]')"
 arch="$(uname -m)"
@@ -42,7 +42,7 @@ mkdir -p "$PREFIX"
 mv "$tmp/axolcode-linux-amd64" "$PREFIX/$BIN"
 chmod 755 "$PREFIX/$BIN"
 
-echo "$(raw 38;5;213 'installed') $PREFIX/$BIN ($tag)"
+echo "$(raw '38;5;213' 'installed') $PREFIX/$BIN ($tag)"
 case ":$PATH:" in
   *":$PREFIX:"*) ;;
   *) echo "note: add $PREFIX to your PATH to run 'axol'" ;;
