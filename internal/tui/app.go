@@ -20,7 +20,7 @@ import (
 )
 
 // Version is set via ldflags at build time.
-var Version = "0.2.0-dev"
+var Version = "0.3.0-dev"
 
 // Messages exchanged with the agent goroutine.
 type (
@@ -364,6 +364,7 @@ func (a *App) View() string {
 		sb.WriteString(a.pickerView())
 		sb.WriteString("\n")
 		sb.WriteString(StyleFaint.Render("type to filter · ↑↓ move · enter resume · d delete · esc back"))
+		sb.WriteString("\n" + a.footer())
 		return sb.String()
 	}
 	sb.WriteString(a.viewport.View())
@@ -382,6 +383,7 @@ func (a *App) View() string {
 			sb.WriteString(a.cmpView())
 		}
 	}
+	sb.WriteString("\n" + a.footer())
 	return sb.String()
 }
 
@@ -392,7 +394,7 @@ func (a *App) resize() {
 		a.w = 40
 	}
 	inputH := a.input.Height()
-	used := lipgloss.Height(a.header()) + 1 /* vp nl */ + 1 + inputH + 1 + 1 + a.cmpHeight()
+	used := lipgloss.Height(a.header()) + 1 /* vp nl */ + 1 + inputH + 1 + 1 + a.cmpHeight() + 1 /* footer */
 	vpH := a.h - used
 	if vpH < 3 {
 		vpH = 3
@@ -436,14 +438,80 @@ func (a *App) statusLine() string {
 		return StyleWarn.Render(a.status)
 	}
 	if a.busy {
-		el := time.Since(a.busyStart).Truncate(time.Second)
-		return a.spin.View() + " " + StyleWarn.Render(fmt.Sprintf("working… (%s · %d tool call(s))", el, a.toolsRun)) +
-			" " + StyleFaint.Render("esc to interrupt")
+		return StyleFaint.Render("esc to interrupt")
 	}
 	if !a.pinned {
 		return StyleFaint.Render("[f] back to live · history above")
 	}
 	return StyleFaint.Render("❯ type · /help · tab complete · ctrl+c quit")
+}
+
+// footer is the permanent status bar at the very bottom: mode, model, host,
+// context fill, todos and live turn state.
+func (a *App) footer() string {
+	mode := a.sess.Mode()
+	st, ok := StyleMode[mode]
+	if !ok {
+		st = StyleInfo
+	}
+	var parts []string
+	parts = append(parts, st.Render(" "+strings.ToUpper(mode)+" "))
+	parts = append(parts, StyleDim.Render(a.sess.ModelRef()))
+	host := "local"
+	if a.sess.Be.Remote() {
+		host = a.sess.Be.Host()
+	}
+	parts = append(parts, StyleInfo.Render(host))
+
+	used, window := a.sess.CtxUsed(), a.sess.ContextWindow()
+	if window > 0 {
+		frac := float64(used) / float64(window)
+		ctxCol := StyleFaint
+		switch {
+		case frac > 0.9:
+			ctxCol = StyleErr
+		case frac > 0.7:
+			ctxCol = StyleWarn
+		}
+		parts = append(parts, ctxCol.Render(fmt.Sprintf("ctx %.0f%% %s/%s", 100*frac, fmtK(used), fmtK(window))))
+	}
+	if todos := a.sess.Todos(); len(todos) > 0 {
+		done := 0
+		for _, t := range todos {
+			if t.Status == "complete" || t.Status == "cancelled" {
+				done++
+			}
+		}
+		parts = append(parts, StyleFaint.Render(fmt.Sprintf("todos %d/%d", done, len(todos))))
+	}
+
+	var right string
+	switch {
+	case a.perm != nil:
+		parts = append(parts, StyleWarn.Render("permission prompt · y / n / a"))
+	case a.question != nil:
+		parts = append(parts, StyleWarn.Render("axol asks you something"))
+	case a.busy:
+		parts = append(parts, StyleWarn.Render(fmt.Sprintf("working %s · %d tool call(s)",
+			time.Since(a.busyStart).Truncate(time.Second), a.toolsRun)))
+	default:
+		right = "AxolCode v" + strings.TrimPrefix(Version, "v")
+	}
+
+	sep := StyleFaint.Render(" · ")
+	left := strings.Join(parts, sep)
+	line := left
+	if right != "" {
+		gap := a.w - 2 /* bar padding */ - lipgloss.Width(left) - lipgloss.Width(right)
+		if gap < 2 {
+			gap = 2
+			line = left + " " + StyleFaint.Render(right)
+		} else {
+			line = left + strings.Repeat(" ", gap) + StyleFaint.Render(right)
+		}
+	}
+	bar := lipgloss.NewStyle().Background(bgPrompt).Padding(0, 1)
+	return bar.MaxWidth(a.w).Render(line)
 }
 
 func (a *App) inputView() string {

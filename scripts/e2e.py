@@ -89,7 +89,7 @@ try:
         elif in_perm and "permission ·" not in c and c.strip():
             in_perm = False
         # turn finished when the idle status line reappears
-        if not started and "working…" in c:
+        if not started and "working" in c:
             started = True
         if started and "type · /help" in c:
             turn_done = True
