@@ -1,0 +1,635 @@
+// Package tui implements the AxolCode terminal interface (Bubble Tea).
+package tui
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/charmbracelet/bubbles/spinner"
+	"github.com/charmbracelet/bubbles/textarea"
+	"github.com/charmbracelet/bubbles/viewport"
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+
+	"github.com/larsn03/axolcode/internal/agentcore"
+	"github.com/larsn03/axolcode/internal/config"
+	"github.com/larsn03/axolcode/internal/mcp"
+)
+
+// Version is set via ldflags at build time.
+var Version = "0.1.0-dev"
+
+// Messages exchanged with the agent goroutine.
+type (
+	evtMsg     struct{ ev agentcore.Event }
+	doneMsg    struct{ err error }
+	permMsg    struct {
+		req   agentcore.PermissionRequest
+		reply chan agentcore.PermissionReply
+	}
+	questionMsg struct {
+		q     agentcore.Question
+		reply chan string
+	}
+	tickMsg time.Time
+)
+
+type permState struct {
+	req   agentcore.PermissionRequest
+	reply chan agentcore.PermissionReply
+}
+
+type questionState struct {
+	q     agentcore.Question
+	reply chan string
+}
+
+// App is the Bubble Tea root model.
+type App struct {
+	cfg    *config.Config
+	sess   *agentcore.Session
+	mcpMgr *mcp.Manager
+	prog   *tea.Program
+
+	viewport viewport.Model
+	input    textarea.Model
+	spin     spinner.Model
+
+	w, h  int
+	ready bool
+
+	sections  []string
+	stream    string
+	pinned    bool
+	busy      bool
+	busyStart time.Time
+	toolsRun  int
+	curTool   string
+	usageLine string
+
+	perm     *permState
+	question *questionState
+	picker   *pickerState
+
+	status   string
+	quitting bool
+}
+
+// New builds the application.
+func New(cfg *config.Config, sess *agentcore.Session, mcpMgr *mcp.Manager) *App {
+	vp := viewport.New(80, 24)
+
+	ta := textarea.New()
+	ta.Prompt = ""
+	ta.ShowLineNumbers = false
+	ta.SetHeight(1)
+	ta.CharLimit = 32000
+	ta.SetWidth(76)
+
+	sp := spinner.New(spinner.WithSpinner(spinner.Dot), spinner.WithStyle(lipgloss.NewStyle().Foreground(amber)))
+
+	a := &App{cfg: cfg, sess: sess, mcpMgr: mcpMgr, viewport: vp, input: ta, spin: sp, pinned: true}
+	a.input.Blur()
+	ta.KeyMap.Paste.SetEnabled(false)
+
+	a.bind(sess)
+	return a
+}
+
+// bind wires the UI callbacks onto a session (rebinds after /resume).
+func (a *App) bind(sess *agentcore.Session) {
+	sess.Ask = func(req agentcore.PermissionRequest) agentcore.PermissionReply {
+		ch := make(chan agentcore.PermissionReply, 1)
+		if a.prog != nil {
+			a.prog.Send(permMsg{req: req, reply: ch})
+		}
+		return <-ch
+	}
+	sess.AskQ = func(q agentcore.Question) string {
+		ch := make(chan string, 1)
+		if a.prog != nil {
+			a.prog.Send(questionMsg{q: q, reply: ch})
+		}
+		return <-ch
+	}
+}
+
+// Run starts the program (called from cmd).
+func (a *App) Run() error {
+	ta := a.input
+	_ = ta
+	opts := []tea.ProgramOption{tea.WithAltScreen()}
+	if a.cfg.UI.Mouse {
+		opts = append(opts, tea.WithMouseCellMotion())
+	}
+	p := tea.NewProgram(a, opts...)
+	a.prog = p
+	_, err := p.Run()
+	if a.mcpMgr != nil {
+		a.mcpMgr.Close()
+	}
+	a.sess.Finish()
+	return err
+}
+
+// ---- tea.Model ----
+
+func (a *App) Init() tea.Cmd {
+	a.addSection(Splash(a.cfg, 80))
+	if a.sess.Be.Remote() {
+		a.addSection(StyleInfo.Render("remote session · " + a.sess.Be.Host()))
+	}
+	for name, errMsg := range a.mcpErrs() {
+		a.addSection(StyleWarn.Render("mcp " + name + ": " + errMsg))
+	}
+	if a.mcpMgr != nil {
+		for _, name := range a.mcpMgr.Names() {
+			a.addSection(StyleFaint.Render("mcp " + name + " connected"))
+		}
+	}
+	a.refresh()
+	return tea.Batch(a.spin.Tick, a.focusInput())
+}
+
+func (a *App) focusInput() tea.Cmd { return a.input.Focus() }
+
+func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	var cmds []tea.Cmd
+
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		a.w, a.h = msg.Width, msg.Height
+		a.ready = true
+		a.resize()
+		a.refresh()
+		return a, nil
+
+	case tickMsg:
+		if a.busy {
+			cmds = append(cmds, a.spin.Tick)
+		}
+		return a, tea.Batch(cmds...)
+
+	case evtMsg:
+		a.handleEvent(msg.ev)
+		return a, nil
+
+	case doneMsg:
+		a.finishTurn(msg.err)
+		return a, nil
+
+	case permMsg:
+		a.perm = &permState{req: msg.req, reply: msg.reply}
+		a.refresh()
+		return a, nil
+
+	case questionMsg:
+		a.question = &questionState{q: msg.q, reply: msg.reply}
+		a.refresh()
+		return a, nil
+
+	case spinner.TickMsg:
+		var cmd tea.Cmd
+		a.spin, cmd = a.spin.Update(msg)
+		return a, cmd
+	}
+
+	// Modal states get first refusal on keys.
+	if a.picker != nil {
+		var done bool
+		var cmd tea.Cmd
+		a.picker, done, cmd = a.updatePicker(msg)
+		if done {
+			a.picker = nil
+		}
+		return a, cmd
+	}
+	if a.perm != nil {
+		if km, ok := msg.(tea.KeyMsg); ok {
+			p := a.perm
+			switch km.String() {
+			case "y", "enter":
+				p.reply <- agentcore.PermissionReply{Allow: true}
+			case "a":
+				p.reply <- agentcore.PermissionReply{Allow: true, Rule: p.req.SuggestRule}
+			default:
+				p.reply <- agentcore.PermissionReply{Allow: false}
+			}
+			a.perm = nil
+			a.refresh()
+			return a, nil
+		}
+		return a, nil
+	}
+	if a.question != nil {
+		if km, ok := msg.(tea.KeyMsg); ok {
+			q := a.question
+			s := km.String()
+			if s == "esc" {
+				q.reply <- ""
+				a.question = nil
+				a.refresh()
+				return a, nil
+			}
+			if len(q.q.Options) > 0 && s >= "1" && s <= "9" {
+				idx := int(s[0] - '1')
+				if idx < len(q.q.Options) {
+					q.reply <- q.q.Options[idx]
+					a.question = nil
+					a.refresh()
+					return a, nil
+				}
+			}
+		}
+		// free-form answers use the regular input
+	}
+
+	if km, ok := msg.(tea.KeyMsg); ok {
+		switch km.String() {
+		case "ctrl+c":
+			if a.busy {
+				a.sess.Cancel()
+				a.setStatus("interrupting…")
+			} else {
+				a.quitting = true
+				return a, tea.Quit
+			}
+			return a, nil
+		case "esc":
+			if a.busy {
+				a.sess.Cancel()
+				a.setStatus("interrupting…")
+			} else {
+				a.input.Reset()
+				a.setStatus("")
+			}
+			return a, nil
+		case "enter":
+			if a.busy && a.question == nil {
+				a.setStatus("still working — ESC to interrupt")
+				return a, nil
+			}
+			text := strings.TrimSpace(a.input.Value())
+			if text == "" {
+				return a, nil
+			}
+			if text == "exit" || text == "quit" {
+				a.quitting = true
+				return a, tea.Quit
+			}
+			if a.question != nil {
+				q := a.question
+				a.question = nil
+				q.reply <- text
+				a.input.Reset()
+				a.refresh()
+				return a, nil
+			}
+			a.input.Reset()
+			handled, cmd := a.handleCommand(text)
+			if handled {
+				a.refresh()
+				return a, cmd
+			}
+			a.startTurn(text)
+			return a, nil
+		case "pgup":
+			a.pinned = false
+			a.viewport.LineUp(20)
+			return a, nil
+		case "pgdown", "f":
+			a.viewport.LineDown(20)
+			a.checkPin()
+			return a, nil
+		}
+	}
+
+	var cmd tea.Cmd
+	a.input, cmd = a.input.Update(msg)
+	a.resizeInput()
+	return a, cmd
+}
+
+// resizeInput grows the textarea with its content (1..6 lines).
+func (a *App) resizeInput() {
+	n := 1 + strings.Count(a.input.Value(), "\n")
+	if n > 6 {
+		n = 6
+	}
+	if n != a.input.Height() && a.w > 0 {
+		a.input.SetHeight(n)
+		a.resize()
+		a.refresh()
+	}
+}
+
+func (a *App) View() string {
+	if !a.ready {
+		return "warming up the axolotl…"
+	}
+	var sb strings.Builder
+	sb.WriteString(a.header())
+	sb.WriteString("\n")
+	if a.picker != nil {
+		sb.WriteString(a.pickerView())
+		sb.WriteString("\n")
+		sb.WriteString(StyleFaint.Render("type to filter · ↑↓ move · enter resume · d delete · esc back"))
+		return sb.String()
+	}
+	sb.WriteString(a.viewport.View())
+	sb.WriteString("\n")
+
+	switch {
+	case a.perm != nil:
+		sb.WriteString(a.permView())
+	case a.question != nil:
+		sb.WriteString(a.questionView())
+	default:
+		sb.WriteString(a.statusLine())
+		sb.WriteString("\n")
+		sb.WriteString(a.inputView())
+	}
+	return sb.String()
+}
+
+// ---- layout helpers ----
+
+func (a *App) resize() {
+	if a.w < 40 {
+		a.w = 40
+	}
+	inputH := a.input.Height()
+	used := lipgloss.Height(a.header()) + 1 /* vp nl */ + 1 + inputH + 1 + 1
+	vpH := a.h - used
+	if vpH < 3 {
+		vpH = 3
+	}
+	a.viewport.Width = a.w
+	a.viewport.Height = vpH
+	a.input.SetWidth(a.w - 3)
+	a.resizeInput()
+}
+
+func (a *App) header() string {
+	used, window := a.sess.CtxUsed(), a.sess.ContextWindow()
+	mode := a.sess.Mode()
+	bar := ctxBar(used, window)
+	host := "local"
+	if a.sess.Be.Remote() {
+		host = a.sess.Be.Host()
+	}
+	left := fmt.Sprintf(" %s ", a.sess.ModelRef())
+	mid := " " + strings.ToUpper(mode) + " "
+	style, ok := StyleMode[mode]
+	if !ok {
+		style = StyleInfo
+	}
+	right := fmt.Sprintf("%s %s %s ", StyleFaint.Render(usageBar(used, window)), bar, StyleFaint.Render("· "+host))
+	gap := a.w - lipgloss.Width(left) - lipgloss.Width(mid) - lipgloss.Width(right)
+	if gap < 1 {
+		gap = 1
+	}
+	return lipgloss.JoinHorizontal(lipgloss.Left,
+		StylePrompt.Render(strings.Repeat("━", min(12, a.w))),
+		StylePrompt.Render(left),
+		style.Render(mid),
+		StyleFaint.Render(strings.Repeat(" ", gap)),
+		right,
+	)
+}
+
+func (a *App) statusLine() string {
+	if a.status != "" {
+		return StyleWarn.Render(a.status)
+	}
+	if a.busy {
+		el := time.Since(a.busyStart).Truncate(time.Second)
+		return a.spin.View() + " " + StyleWarn.Render(fmt.Sprintf("working… (%s · %d tool call(s))", el, a.toolsRun)) +
+			" " + StyleFaint.Render("esc to interrupt")
+	}
+	if !a.pinned {
+		return StyleFaint.Render("[f] back to live · history above")
+	}
+	return StyleFaint.Render("❯ type · /help · ctrl+c quit")
+}
+
+func (a *App) inputView() string {
+	prompt := StylePrompt.Render("❯ ")
+	return prompt + a.input.View()
+}
+
+func (a *App) permView() string {
+	p := a.perm.req
+	var sb strings.Builder
+	sb.WriteString(StyleWarn.Render("permission · "+p.Reason))
+	sb.WriteString("  ")
+	sb.WriteString(StyleFaint.Render("host: "+p.Host))
+	sb.WriteString("\n")
+	sb.WriteString(StyleToolName.Render("  "+p.Tool))
+	sb.WriteString("  ")
+	sb.WriteString(StyleUser.Render(truncate(p.Preview, a.w-12)))
+	if p.Path != "" {
+		sb.WriteString("\n")
+		sb.WriteString(StyleFaint.Render("  path: "+p.Path))
+	}
+	sb.WriteString("\n")
+	sb.WriteString(StylePrompt.Render("  [y] yes · [a] always: "))
+	sb.WriteString(StyleDim.Render(truncate(p.SuggestRule, 40)))
+	sb.WriteString(" · [n] no")
+	return sb.String()
+}
+
+func (a *App) questionView() string {
+	q := a.question.q
+	var sb strings.Builder
+	sb.WriteString(StyleInfo.Render("? "+q.Text))
+	for i, o := range q.Options {
+		if i < 9 {
+			sb.WriteString(fmt.Sprintf("\n  %s %s", StylePrompt.Render(fmt.Sprintf("%d)", i+1)), StyleUser.Render(o)))
+		}
+	}
+	if len(q.Options) > 0 {
+		sb.WriteString("\n")
+		sb.WriteString(StyleFaint.Render("  press 1-9 · or type an answer · esc to skip"))
+	} else {
+		sb.WriteString("\n" + StyleFaint.Render("  type an answer · esc to skip"))
+	}
+	return sb.String() + "\n" + a.inputView()
+}
+
+// ---- content management ----
+
+func (a *App) addSection(s string) {
+	a.sections = append(a.sections, s)
+	if len(a.sections) > 400 {
+		a.sections = a.sections[len(a.sections)-300:]
+	}
+	a.refresh()
+}
+
+func (a *App) setStatus(s string) {
+	a.status = s
+	a.refresh()
+}
+
+// refresh rebuilds viewport content from sections plus the live stream.
+func (a *App) refresh() {
+	content := strings.Join(a.sections, "\n\n")
+	if a.stream != "" {
+		content += "\n\n" + StylePrompt.Render("… ") + styleStream(a.stream)
+	}
+	a.viewport.SetContent(content)
+	if a.pinned {
+		a.viewport.SetYOffset(1 << 30)
+	}
+}
+
+func (a *App) checkPin() {
+	if a.viewport.AtBottom() {
+		a.pinned = true
+	}
+}
+
+func (a *App) commitStream() {
+	if a.stream == "" {
+		return
+	}
+	// keep raw stream for tool-call continuation; the full assistant text is
+	// re-rendered via glamour on EvAssistantEnd.
+	a.stream = ""
+}
+
+// ---- turn lifecycle ----
+
+func (a *App) startTurn(text string) {
+	a.addSection(StylePrompt.Render("❯ ") + StyleUser.Render(truncateLines(text, 20)))
+	a.startAgent(func(ctx context.Context, onEvent func(agentcore.Event)) error {
+		return a.sess.Run(ctx, text, onEvent)
+	}, text != "")
+}
+
+func (a *App) startAgent(fn func(context.Context, func(agentcore.Event)) error, userShown bool) {
+	a.busy = true
+	a.busyStart = time.Now()
+	a.toolsRun = 0
+	a.status = ""
+	go func() {
+		err := fn(context.Background(), func(ev agentcore.Event) {
+			if a.prog != nil {
+				a.prog.Send(evtMsg{ev: ev})
+			}
+		})
+		if a.prog != nil {
+			a.prog.Send(doneMsg{err: err})
+		}
+	}()
+}
+
+func (a *App) handleEvent(ev agentcore.Event) {
+	switch ev.Kind {
+	case agentcore.EvDelta:
+		a.stream += ev.Text
+		a.refresh()
+	case agentcore.EvAssistantEnd:
+		a.commitStream()
+		a.addSection(renderMarkdown(ev.Text, a.w))
+	case agentcore.EvToolStart:
+		a.toolsRun++
+		a.curTool = ev.Name
+		a.addSection(fmt.Sprintf("%s %s %s",
+			StylePrompt.Render("⚡"), StyleToolName.Render(ev.Name), StyleDim.Render(truncate(ev.Preview, a.w-lipgloss.Width(ev.Name)-8))))
+		a.refresh()
+	case agentcore.EvToolEnd:
+		a.addSection(renderToolResult(ev.Name, ev.Result))
+	case agentcore.EvInfo:
+		a.addSection(StyleInfo.Render("ℹ " + ev.Text))
+	case agentcore.EvError:
+		a.addSection(StyleErr.Render("✗ " + ev.Text))
+	case agentcore.EvUsage:
+		a.usageLine = ev.Text
+	case agentcore.EvCompact:
+		a.addSection(StyleSubtleBox.Render("⑂ context compacted") + "\n" +
+			StyleFaint.Render(truncateLines(ev.Text, 10)))
+	}
+}
+
+func (a *App) finishTurn(err error) {
+	a.busy = false
+	a.commitStream()
+	switch {
+	case err == nil:
+	case err == agentcore.ErrInterrupted:
+		a.addSection(StyleWarn.Render("⚠ interrupted by user"))
+	default:
+		a.addSection(StyleErr.Render("✗ " + err.Error()))
+	}
+	a.status = ""
+	a.refresh()
+}
+
+// ---- small helpers ----
+
+func (a *App) mcpErrs() map[string]string {
+	if a.mcpMgr == nil {
+		return nil
+	}
+	return a.mcpMgr.Errors
+}
+
+func styleStream(s string) string { return s }
+
+func truncate(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:n]) + "…"
+}
+
+func truncateLines(s string, maxLines int) string {
+	lines := strings.Split(s, "\n")
+	if len(lines) <= maxLines {
+		return s
+	}
+	return strings.Join(lines[:maxLines], "\n") + fmt.Sprintf("\n… (%d more lines)", len(lines)-maxLines)
+}
+
+func ctxBar(used, window int) string {
+	if window <= 0 {
+		return ""
+	}
+	const width = 14
+	frac := float64(used) / float64(window)
+	filled := int(frac * width)
+	if filled > width {
+		filled = width
+	}
+	col := green
+	switch {
+	case frac > 0.9:
+		col = red
+	case frac > 0.7:
+		col = amber
+	}
+	st := lipgloss.NewStyle().Foreground(col)
+	return st.Render(strings.Repeat("▮", filled)) + StyleFaint.Render(strings.Repeat("▯", width-filled))
+}
+
+func usageBar(used, window int) string {
+	return fmt.Sprintf("%s/%s", fmtK(used), fmtK(window))
+}
+
+func fmtK(n int) string {
+	switch {
+	case n >= 1_000_000:
+		return fmt.Sprintf("%.1fM", float64(n)/1e6)
+	case n >= 1000:
+		return fmt.Sprintf("%dk", n/1000)
+	}
+	return fmt.Sprint(n)
+}
+
+var _ = utf8.RuneLen

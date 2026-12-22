@@ -1,0 +1,238 @@
+package tui
+
+import (
+	"context"
+	"fmt"
+	"sort"
+	"strings"
+
+	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/larsn03/axolcode/internal/agentcore"
+	"github.com/larsn03/axolcode/internal/skill"
+	"github.com/larsn03/axolcode/internal/tool"
+)
+
+// handleCommand runs built-in slash commands. Returns handled=false for
+// plain prompts.
+func (a *App) handleCommand(text string) (bool, tea.Cmd) {
+	if !strings.HasPrefix(text, "/") {
+		return false, nil
+	}
+	cmd, rest, _ := strings.Cut(text, " ")
+	rest = strings.TrimSpace(rest)
+
+	switch strings.ToLower(cmd) {
+	case "/help":
+		a.addSection(helpText)
+	case "/exit", "/quit", "/q":
+		a.quitting = true
+		return true, tea.Quit
+	case "/clear":
+		a.sections = nil
+		a.addSection(Splash(a.cfg, a.w))
+	case "/version":
+		a.addSection(StyleInfo.Render(fmt.Sprintf("AxolCode %s · linux/amd64", Version)))
+	case "/model":
+		a.cmdModel(rest)
+	case "/mode":
+		a.cmdMode(rest)
+	case "/context":
+		a.cmdContext()
+	case "/compact":
+		a.cmdCompact(rest)
+	case "/resume":
+		a.openPicker()
+	case "/mcp":
+		a.cmdMCP()
+	case "/skills":
+		a.cmdSkills()
+	case "/todos":
+		a.addSection(todosText(a.sess.Todos()))
+	default:
+		if strings.HasPrefix(cmd, "/skill:") {
+			return true, a.cmdSkill(strings.TrimPrefix(cmd, "/skill:"), rest)
+		}
+		a.addSection(StyleErr.Render("unknown command "+cmd+" — /help"))
+	}
+	return true, nil
+}
+
+func todosText(todos []tool.Todo) string {
+	if len(todos) == 0 {
+		return StyleDim.Render("(no todos)")
+	}
+	sym := map[string]string{"pending": "[ ]", "in_progress": "[>]", "complete": "[x]", "cancelled": "[-]"}
+	var sb strings.Builder
+	for i, it := range todos {
+		sb.WriteString(fmt.Sprintf("%2d. %s %s\n", i+1, sym[it.Status], it.Content))
+	}
+	return sb.String()
+}
+
+const helpText = `Commands
+  /model [ref]        list or set model (provider/model-id from config.yaml)
+  /mode [name]        manual · accept_edits · plan · yolo
+  /skill:<name> [txt] load a skill; optional extra instruction text
+  /skills             list discovered skills
+  /resume             pick a previous session to continue
+  /compact [focus]    summarize older context now (keep what matters)
+  /context            where the context window is spent
+  /mcp                MCP server status
+  /todos              current todo list
+  /clear              fresh transcript (same session)
+  /exit               quit (or ctrl+c)
+
+Keys
+  enter send · esc interrupt/clear · ctrl+c quit · pgup/f scroll history
+  y/n/a on permission prompts (a = always-allow the suggested rule)`
+
+func (a *App) cmdModel(rest string) {
+	if rest == "" {
+		refs := a.cfg.ModelRefs()
+		var sb strings.Builder
+		sb.WriteString(StyleInfo.Render("Models (config.yaml):\n"))
+		for _, r := range refs {
+			marker := "  "
+			if r == a.sess.ModelRef() {
+				marker = "❯ "
+			}
+			sb.WriteString(StylePrompt.Render(marker) + StyleUser.Render(r) + "\n")
+		}
+		sb.WriteString(StyleFaint.Render("switch with /model <provider/model-id>"))
+		a.addSection(sb.String())
+		return
+	}
+	p, spec, err := a.cfg.LookupModel(rest)
+	if err != nil {
+		a.addSection(StyleErr.Render(err.Error()))
+		return
+	}
+	a.sess.SetModel(agentcore.NewProvider(p), p.Name, spec.ID, spec)
+	a.addSection(StyleInfo.Render("model → " + a.sess.ModelRef()))
+}
+
+func (a *App) cmdMode(rest string) {
+	modes := map[string]string{
+		"manual": "ask before each mutation",
+		"accept_edits": "auto-approve file edits, ask for bash",
+		"plan": "read-only mode — perfect for planning",
+		"yolo": "act first, no prompts (deny rules still apply)",
+	}
+	if rest == "" {
+		var names []string
+		for m := range modes {
+			names = append(names, m)
+		}
+		sort.Strings(names)
+		var sb strings.Builder
+		for _, m := range names {
+			marker := "  "
+			if m == a.sess.Mode() {
+				marker = "❯ "
+			}
+			sb.WriteString(StylePrompt.Render(marker+strings.ToUpper(m)) + "  " + StyleDim.Render(modes[m]) + "\n")
+		}
+		a.addSection(strings.TrimRight(sb.String(), "\n"))
+		return
+	}
+	if _, ok := modes[rest]; !ok {
+		a.addSection(StyleErr.Render("unknown mode — manual | accept_edits | plan | yolo"))
+		return
+	}
+	a.sess.SetMode(rest)
+	a.addSection(StyleInfo.Render("mode → " + rest))
+}
+
+func (a *App) cmdContext() {
+	used, window, perTool, sys := a.sess.ContextReport()
+	var sb strings.Builder
+	fmt.Fprintf(&sb, StyleInfo.Render("Context window: %s / %s (%.0f%%)\n"), fmtK(used), fmtK(window), 100*float64(used)/float64(window))
+	fmt.Fprintf(&sb, "  %-16s %s\n", "system prompt", fmtK(sys))
+	total := sys
+	for _, n := range sortedKeys(perTool) {
+		fmt.Fprintf(&sb, "  %-16s %s\n", n, fmtK(perTool[n]))
+		total += perTool[n]
+	}
+	msgTok := used - total
+	if msgTok < 0 {
+		msgTok = 0
+	}
+	fmt.Fprintf(&sb, "  %-16s %s\n", "conversation", fmtK(msgTok))
+	sb.WriteString(StyleFaint.Render("provider-reported totals where available; compact runs automatically at "+
+		fmt.Sprintf("%d%%", a.cfg.Agent.CompactAtPercent)))
+	a.addSection(sb.String())
+}
+
+func sortedKeys(m map[string]int) []string {
+	var out []string
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func (a *App) cmdCompact(focus string) {
+	if a.busy {
+		a.setStatus("wait for the turn to finish (esc to interrupt)")
+		return
+	}
+	a.startAgent(func(ctx context.Context, onEvent func(agentcore.Event)) error {
+		return a.sess.Compact(ctx, focus, onEvent)
+	}, false)
+}
+
+func (a *App) cmdMCP() {
+	if a.mcpMgr == nil {
+		a.addSection(StyleDim.Render("no MCP servers configured (mcp.servers in config.yaml)"))
+		return
+	}
+	var sb strings.Builder
+	for _, n := range a.mcpMgr.Names() {
+		sb.WriteString(StyleToolOK.Render("✓ "+n) + "\n")
+	}
+	for n, e := range a.mcpMgr.Errors {
+		sb.WriteString(StyleErr.Render("✗ "+n+": "+e) + "\n")
+	}
+	out := strings.TrimRight(sb.String(), "\n")
+	if out == "" {
+		out = "(none configured)"
+	}
+	a.addSection(out)
+}
+
+func (a *App) cmdSkills() {
+	skills := skill.Discovered(a.sess.ProjectDir(), a.cfg.Skills.Paths)
+	if len(skills) == 0 {
+		a.addSection(StyleDim.Render("no skills found in: " + strings.Join(a.cfg.Skills.Paths, ", ")))
+		return
+	}
+	var sb strings.Builder
+	for _, s := range skills {
+		sb.WriteString(StylePrompt.Render("/skill:"+s.Name) + "  " + StyleDim.Render(s.Description) + "\n")
+	}
+	a.addSection(strings.TrimRight(sb.String(), "\n"))
+}
+
+// cmdSkill loads a skill bundle, injects it, and starts the model on it.
+func (a *App) cmdSkill(name, extra string) tea.Cmd {
+	if a.busy {
+		a.setStatus("still working — esc first")
+		return nil
+	}
+	body, err := skill.Load(a.sess.ProjectDir(), a.cfg.Skills.Paths, name)
+	if err != nil {
+		a.addSection(StyleErr.Render(err.Error()))
+		return nil
+	}
+	if extra != "" {
+		body += "\n\nUser's additional instruction: " + extra
+	}
+	a.sess.InjectSkill(name, body)
+	a.addSection(StylePrompt.Render("❯ ") + StyleUser.Render("/skill:"+name))
+	a.startAgent(func(ctx context.Context, onEvent func(agentcore.Event)) error {
+		return a.sess.Continue(ctx, onEvent)
+	}, true)
+	return nil
+}

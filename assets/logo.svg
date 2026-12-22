@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+  <g fill="none" stroke="#ff71a3" stroke-width="4" stroke-linecap="round">
+    <!-- external gills, left -->
+    <path d="M22 30 C12 24 8 18 6 12"/>
+    <path d="M19 40 C9 38 4 34 1 28"/>
+    <path d="M20 50 C10 52 5 54 2 60"/>
+    <!-- external gills, right -->
+    <path d="M74 30 C84 24 88 18 90 12"/>
+    <path d="M77 40 C87 38 92 34 95 28"/>
+    <path d="M76 50 C86 52 91 54 94 60"/>
+    <!-- gill frills -->
+    <path stroke-width="2.5" d="M13 26 l-6 -2 M10 21 l-6 -3 M9 36 l-6 0 M6 31 l-6 -2 M11 49 l-6 2 M8 54 l-6 3"/>
+    <path stroke-width="2.5" d="M83 26 l6 -2 M86 21 l6 -3 M87 36 l6 0 M90 31 l6 -2 M85 49 l6 2 M88 54 l6 3"/>
+  </g>
+  <!-- body -->
+  <ellipse cx="48" cy="46" rx="27" ry="24" fill="#ff71a3"/>
+  <!-- tail -->
+  <path d="M74 52 C86 54 90 62 88 72 C84 66 78 64 71 63 Z" fill="#f9578d"/>
+  <!-- belly -->
+  <ellipse cx="46" cy="54" rx="16" ry="11" fill="#ffc2d6"/>
+  <!-- eyes -->
+  <circle cx="38" cy="41" r="3.4" fill="#241a1d"/>
+  <circle cx="57" cy="41" r="3.4" fill="#241a1d"/>
+  <circle cx="39.2" cy="39.8" r="1" fill="#fff"/>
+  <circle cx="58.2" cy="39.8" r="1" fill="#fff"/>
+  <!-- smile -->
+  <path d="M37 51 C41 55 52 55 56 50" fill="none" stroke="#241a1d" stroke-width="2.6" stroke-linecap="round"/>
+  <!-- cheek blush -->
+  <ellipse cx="31" cy="48" rx="3.2" ry="1.8" fill="#f9578d" opacity="0.55"/>
+  <ellipse cx="63" cy="48" rx="3.2" ry="1.8" fill="#f9578d" opacity="0.55"/>
+</svg>

@@ -3,7 +3,7 @@ SPEC.md
 
 # build output
 /bin/
-dist/
+/dist/
 *.exe
 
 # dev leftovers

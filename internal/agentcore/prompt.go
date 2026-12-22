@@ -1,0 +1,117 @@
+package agentcore
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/larsn03/axolcode/internal/skill"
+	"github.com/larsn03/axolcode/internal/tool"
+)
+
+// system builds the system prompt fresh each turn (memory files may have
+// changed, todos and mode are live).
+func (s *Session) system() string {
+	var sb strings.Builder
+
+	sb.WriteString(`You are AxolCode, an agent that lives in the terminal and gets things done: coding, research, and general hands-on work. You run on the user's machine and act through tools.
+
+# Working style
+- Take action rather than describing: read, search, run, edit, verify. After edits, run the project's build/tests when reasonable — claims need evidence.
+- Prefer dedicated tools (read_file, edit_file, write_file, glob, grep) over shelling out; use bash for anything else.
+- Batch independent tool calls in one message for speed.
+- Tasks needing 3+ steps: maintain the todo list first (exactly one in_progress).
+- Multi-step or destructive actions: say in one sentence what you are about to do before doing it.
+- Ambiguity that changes the outcome: ask_user. Everything else: pick the sensible default and note it.
+- Never fabricate file contents, command output, or sources. Report failures verbatim.
+
+# Research mode
+For research questions: web_search first (the model's knowledge has a cutoff), web_fetch the two or three most authoritative hits, then answer with inline source URLs. Note explicitly when the answer relies on memory rather than fetched data.
+
+# Environment
+` + s.envInfo + `
+
+# Memory
+Persistent instructions live in AGENTS.md files, already loaded below. When the user states a durable preference or project fact ("always use tabs", "deploy with X"), offer to save it: append a bullet line to the project AGENTS.md with edit_file/write_file.
+`)
+
+	sb.WriteString(memoryBlock())
+
+	sb.WriteString(`
+# Skills
+Skills are user-installed instruction bundles. The user activates them with /skill:<name>; the result arrives as a system message — follow it exactly. You may also load a matching skill yourself via the skill tool when a task clearly fits one.
+`)
+	if sk := skillsBlock(s); sk != "" {
+		sb.WriteString("\nAvailable skills:\n" + sk)
+	}
+
+	sb.WriteString(`
+# Tools & safety
+- bash runs with the user's permissions on the active host. Treat system files, ~/.ssh, ~/.aws and credentials as sensitive: read freely when needed, never write or exfiltrate them without asking.
+- Secrets never go into web_search queries; substitute descriptions instead.
+- In plan mode you may only read. When asked to plan, use plan mode, then present a numbered plan.
+`)
+	if mode := s.Mode(); mode == "plan" {
+		sb.WriteString("\nPLAN MODE IS ACTIVE: read-only. Propose a concrete numbered plan and do not attempt mutations.\n")
+	}
+
+	if todos := s.Todos(); len(todos) > 0 {
+		sb.WriteString("\n# Current todo list\n" + builtinRender(todos) + "\nKeep it current; it is shown to the user.\n")
+	}
+
+	sb.WriteString(`
+# Output
+Be concise. Results and facts first, filler last. Use short headings and bullets for anything longer. Code in fenced blocks. For terminal output you ran, summarize the decisive lines, not the whole dump.`)
+
+	out := sb.String()
+	s.mu.Lock()
+	s.lastSystem = out
+	s.mu.Unlock()
+	return out
+}
+
+// memoryBlock concatenates the loaded memory files.
+func memoryBlock() string {
+	var parts []string
+	home, err := os.UserHomeDir()
+	if err == nil {
+		if data, err := os.ReadFile(filepath.Join(home, ".axolcode", "AGENTS.md")); err == nil {
+			parts = append(parts, "## Global memory (~/.axolcode/AGENTS.md)\n"+capMem(string(data)))
+		}
+	}
+	for _, name := range []string{"AGENTS.md", ".axolcode/AGENTS.md"} {
+		if data, err := os.ReadFile(name); err == nil {
+			parts = append(parts, "## Project memory ("+name+")\n"+capMem(string(data)))
+			break
+		}
+	}
+	if len(parts) == 0 {
+		return "No memory files yet (AGENTS.md can define durable instructions).\n"
+	}
+	return "# Loaded memory\n" + strings.Join(parts, "\n\n") + "\n"
+}
+
+func capMem(s string) string {
+	if len(s) > 6000 {
+		return tool.Cap(s, 6000)
+	}
+	return strings.TrimSpace(s)
+}
+
+func skillsBlock(s *Session) string {
+	var lines []string
+	for _, sk := range skill.Discovered(s.ProjectDir(), s.Cfg.Skills.Paths) {
+		lines = append(lines, fmt.Sprintf("- /skill:%s — %s", sk.Name, sk.Description))
+	}
+	return strings.Join(lines, "\n")
+}
+
+func builtinRender(todos []tool.Todo) string {
+	var sb strings.Builder
+	sym := map[string]string{"pending": "[ ]", "in_progress": "[>]", "complete": "[x]", "cancelled": "[-]"}
+	for i, it := range todos {
+		fmt.Fprintf(&sb, "%2d. %s %s\n", i+1, sym[it.Status], it.Content)
+	}
+	return sb.String()
+}

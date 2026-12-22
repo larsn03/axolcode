@@ -1,0 +1,31 @@
+name: release
+on:
+  push:
+    tags: ["v*"]
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: vet & build
+        run: |
+          go vet ./...
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
+            -ldflags "-s -w -X main.version=${GITHUB_REF_NAME} -X main.commit=${GITHUB_SHA::7}" \
+            -o dist/axolcode-linux-amd64 ./cmd/axol
+      - name: package
+        run: |
+          cd dist
+          tar -czf axolcode-linux-amd64.tar.gz axolcode-linux-amd64
+          sha256sum axolcode-linux-amd64.tar.gz > axolcode-linux-amd64.tar.gz.sha256
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/axolcode-linux-amd64.tar.gz
+            dist/axolcode-linux-amd64.tar.gz.sha256
+          generate_release_notes: true
