@@ -55,6 +55,36 @@ type stdioTransport struct {
 	lines  chan string
 	err    error
 	cancel context.CancelFunc
+	errBuf *tailBuf
+}
+
+// tailBuf keeps the last few kilobytes of a server's stderr so a crash
+// reason can be surfaced instead of vanishing.
+type tailBuf struct {
+	mu  sync.Mutex
+	buf []byte
+	max int
+}
+
+func (b *tailBuf) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.buf = append(b.buf, p...)
+	if len(b.buf) > b.max {
+		b.buf = b.buf[len(b.buf)-b.max:]
+	}
+	return len(p), nil
+}
+
+func (b *tailBuf) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	s := strings.TrimSpace(string(b.buf))
+	s = strings.ReplaceAll(s, "\n", " · ")
+	if len(s) > 240 {
+		s = s[len(s)-240:]
+	}
+	return s
 }
 
 func newStdio(ctx context.Context, command string, args []string, env map[string]string) (*stdioTransport, error) {
@@ -66,7 +96,10 @@ func newStdio(ctx context.Context, command string, args []string, env map[string
 			return nil, fmt.Errorf("mcp command %q not found in PATH", command)
 		}
 	}
-	cctx, cancel := context.WithCancel(ctx)
+	// The server process must outlive the tool call that started it (the
+	// caller's ctx only bounds the handshake), so the command runs under a
+	// background context and is killed by Close.
+	cctx, cancel := context.WithCancel(context.Background())
 	cmd := exec.CommandContext(cctx, path, args...)
 	cmd.Env = os.Environ()
 	for k, v := range env {
@@ -85,12 +118,14 @@ func newStdio(ctx context.Context, command string, args []string, env map[string
 		cancel()
 		return nil, err
 	}
-	cmd.Stderr = nil // discard; a chatty server must not wedge us
+	cmd.Stderr = nil // replaced below; a chatty server must not wedge us
+	errBuf := &tailBuf{max: 4096}
+	cmd.Stderr = errBuf
 	if err := cmd.Start(); err != nil {
 		cancel()
 		return nil, fmt.Errorf("start mcp server %q: %w", command, err)
 	}
-	t := &stdioTransport{cmd: cmd, stdin: stdin, lines: make(chan string, 64), cancel: cancel}
+	t := &stdioTransport{cmd: cmd, stdin: stdin, lines: make(chan string, 64), cancel: cancel, errBuf: errBuf}
 	go func() {
 		defer close(t.lines)
 		sc := bufio.NewScanner(stdout)
@@ -127,7 +162,10 @@ func (t *stdioTransport) Request(ctx context.Context, method string, params any)
 		select {
 		case line, ok := <-t.lines:
 			if !ok {
-				return nil, fmt.Errorf("mcp server exited (stderr hidden; run the command manually to debug)")
+				if tail := t.errBuf.String(); tail != "" {
+					return nil, fmt.Errorf("mcp server exited: %s", tail)
+				}
+				return nil, fmt.Errorf("mcp server exited (no output on stderr)")
 			}
 			var resp rpcResponse
 			if err := json.Unmarshal([]byte(line), &resp); err != nil {

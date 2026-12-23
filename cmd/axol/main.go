@@ -75,7 +75,12 @@ func run(cmd *cobra.Command, _ []string) error {
 	_, _ = session.Prune(tui.SessionsDir(), cfg.Sessions.RetentionDays)
 
 	ctx := context.Background()
-	mcpMgr := mcp.ConnectAll(ctx, cfg)
+	// lazy (default): no dialing at startup — doctor probes, the agent
+	// connects per need via mcp_connect. auto-connect dials everything now.
+	mcpMgr := mcp.NewManager(cfg)
+	if !cfg.MCP.LazyLoad {
+		mcpMgr = mcp.ConnectAll(ctx, cfg)
+	}
 
 	sshTarget, _ := f.GetString("ssh")
 	var sessionStartErr error

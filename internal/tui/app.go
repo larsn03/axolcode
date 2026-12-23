@@ -20,10 +20,11 @@ import (
 	"github.com/larsn03/axolcode/internal/agentcore"
 	"github.com/larsn03/axolcode/internal/config"
 	"github.com/larsn03/axolcode/internal/mcp"
+	"github.com/larsn03/axolcode/internal/tool/builtin"
 )
 
 // Version is set via ldflags at build time.
-var Version = "0.9.0-dev"
+var Version = "0.10.0-dev"
 
 // Messages exchanged with the agent goroutine.
 type (
@@ -96,11 +97,28 @@ func New(cfg *config.Config, sess *agentcore.Session, mcpMgr *mcp.Manager) *App 
 	sp := spinner.New(spinner.WithSpinner(spinner.Dot), spinner.WithStyle(lipgloss.NewStyle().Foreground(amber)))
 
 	a := &App{cfg: cfg, sess: sess, mcpMgr: mcpMgr, viewport: vp, input: ta, spin: sp, pinned: true}
+	a.attachMCP(sess)
 	a.input.Blur()
 	ta.KeyMap.Paste.SetEnabled(false)
 
 	a.bind(sess)
 	return a
+}
+
+// attachMCP wires the MCP manager into a session's tool registry. With
+// lazy_load (default) no server is connected yet: the model gets the
+// mcp_connect helper and an advert in the system prompt. In auto-connect
+// mode the live servers' tools are registered directly.
+func (a *App) attachMCP(sess *agentcore.Session) {
+	if a.mcpMgr == nil {
+		return
+	}
+	builtin.RegisterMCP(sess.Reg, a.mcpMgr)
+	if a.cfg.MCP.LazyLoad {
+		sess.MCPServers = a.mcpMgr.Configured()
+	} else {
+		sess.MCPServers = nil
+	}
 }
 
 // bind wires the UI callbacks onto a session (rebinds after /resume).
@@ -150,8 +168,12 @@ func (a *App) Init() tea.Cmd {
 		a.addSection(StyleWarn.Render("mcp " + name + ": " + errMsg))
 	}
 	if a.mcpMgr != nil {
-		for _, name := range a.mcpMgr.Names() {
-			a.addSection(StyleFaint.Render("mcp " + name + " connected"))
+		if conns := a.mcpMgr.Names(); len(conns) > 0 {
+			for _, name := range conns {
+				a.addSection(StyleFaint.Render("mcp " + name + " connected"))
+			}
+		} else if len(a.sess.MCPServers) > 0 {
+			a.addSection(StyleFaint.Render("mcp on demand: " + strings.Join(a.sess.MCPServers, ", ") + " — the agent connects what a task needs"))
 		}
 	}
 	a.refresh()

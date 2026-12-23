@@ -77,12 +77,16 @@ type Question struct {
 
 // Session is one conversation with one model over one backend.
 type Session struct {
-	ID    string
-	Cfg   *config.Config
-	Be    backend.Backend
-	Reg   *tool.Registry
-	Hooks *hooks.Runner
-	Store *session.Store // nil → no persistence
+	ID  string
+	Cfg *config.Config
+	Be  backend.Backend
+	Reg *tool.Registry
+
+	// MCPServers lists configured-but-not-connected MCP servers so the
+	// system prompt can advertise mcp_connect. Empty in auto-connect mode.
+	MCPServers []string
+	Hooks      *hooks.Runner
+	Store      *session.Store // nil → no persistence
 
 	mu        sync.Mutex
 	prov      provider.Provider

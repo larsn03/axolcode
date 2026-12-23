@@ -66,6 +66,7 @@ func (a *App) updatePicker(msg tea.Msg) (*pickerState, bool, tea.Cmd) {
 		// swap sessions
 		a.sess.Finish()
 		a.sess = rm.sess
+		a.attachMCP(a.sess)
 		a.bind(a.sess)
 		a.sections = nil
 		a.addSection(Splash(a.cfg, a.w))

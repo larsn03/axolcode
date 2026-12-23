@@ -46,6 +46,11 @@ Skills are user-installed instruction bundles. The user activates them with /ski
 		sb.WriteString("\nAvailable skills:\n" + sk)
 	}
 
+	if len(s.MCPServers) > 0 {
+		sb.WriteString("\n# MCP servers\nConfigured but not connected: " + strings.Join(s.MCPServers, ", ") +
+			". When the task needs one, call mcp_connect with {\"server\": \"<name>\"}; its tools then appear as mcp.<server>.<tool>. Do not connect servers you don't need.\n")
+	}
+
 	sb.WriteString(`
 # Tools & safety
 - bash runs with the user's permissions on the active host. Treat system files, ~/.ssh, ~/.aws and credentials as sensitive: read freely when needed, never write or exfiltrate them without asking.

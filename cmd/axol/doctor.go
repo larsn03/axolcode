@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/larsn03/axolcode/internal/config"
+	"github.com/larsn03/axolcode/internal/mcp"
 	"github.com/larsn03/axolcode/internal/searxng"
 	"github.com/larsn03/axolcode/internal/tui"
 )
@@ -44,6 +45,20 @@ func doctor(cmd *cobra.Command, _ []string) error {
 		fmt.Printf("searxng:  %s %s — %v\n", mark(false), sx.BaseURL, err)
 	} else {
 		fmt.Printf("searxng:  %s %s (JSON api ok)\n", mark(true), sx.BaseURL)
+	}
+
+	// MCP: probe reachability only — sessions connect servers on demand.
+	mgr := mcp.NewManager(cfg)
+	if names := mgr.Configured(); len(names) > 0 {
+		fmt.Println("mcp:      (probe only — the agent connects what a task needs)")
+		for _, name := range names {
+			n, err := mgr.Probe(context.Background(), name)
+			if err != nil {
+				fmt.Printf("  %s %-12s %v\n", mark(false), name, err)
+			} else {
+				fmt.Printf("  %s %-12s reachable, %d tool(s)\n", mark(true), name, n)
+			}
+		}
 	}
 	fmt.Println("sessions:", tui.SessionsDir())
 	return nil

@@ -61,7 +61,7 @@ func (c *Client) Search(ctx context.Context, query string, maxResults int) ([]Re
 		q.Set("language", c.Language)
 	}
 	if c.SafeSearch != "" {
-		q.Set("safesearch", c.SafeSearch)
+		q.Set("safesearch", safeSearchValue(c.SafeSearch))
 	}
 	endpoint := c.BaseURL + "/search?" + q.Encode()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
@@ -104,6 +104,20 @@ func firstLine(s string) string {
 	}
 	if len(s) > 200 {
 		s = s[:200]
+	}
+	return s
+}
+
+// safeSearchValue maps friendly words (and template defaults) to the
+// numeric values SearXNG's JSON API accepts.
+func safeSearchValue(s string) string {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "0", "off", "none":
+		return "0"
+	case "1", "moderate":
+		return "1"
+	case "2", "strict":
+		return "2"
 	}
 	return s
 }

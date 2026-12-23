@@ -272,16 +272,28 @@ func (a *App) cmdCompact(focus string) {
 }
 
 func (a *App) cmdMCP() {
-	if a.mcpMgr == nil {
+	if a.mcpMgr == nil || len(a.mcpMgr.Configured()) == 0 {
 		a.addSection(StyleDim.Render("no MCP servers configured (mcp.servers in config.yaml)"))
 		return
 	}
 	var sb strings.Builder
+	connected := map[string]bool{}
 	for _, n := range a.mcpMgr.Names() {
+		connected[strings.SplitN(n, " ", 2)[0]] = true
 		sb.WriteString(StyleToolOK.Render("✓ "+n) + "\n")
 	}
-	for n, e := range a.mcpMgr.Errors {
-		sb.WriteString(StyleErr.Render("✗ "+n+": "+e) + "\n")
+	for _, n := range a.mcpMgr.Configured() {
+		if connected[n] {
+			continue
+		}
+		if e, bad := a.mcpMgr.Errors[n]; bad {
+			sb.WriteString(StyleErr.Render("✗ "+n+": "+e) + "\n")
+			continue
+		}
+		sb.WriteString(StyleDim.Render("○ " + n + " (not connected)" + "\n"))
+	}
+	if a.cfg.MCP.LazyLoad {
+		sb.WriteString("\n" + StyleDim.Render("lazy: the agent runs mcp_connect <server> when a task needs it"))
 	}
 	out := strings.TrimRight(sb.String(), "\n")
 	if out == "" {

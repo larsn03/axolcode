@@ -67,8 +67,10 @@ search:
   `/resume` gives you a searchable picker and picks up with full context.
 - **Skills** — `SKILL.md` bundles in `.axolcode/skills/`, `.agents/skills/` or
   `~/.axolcode/skills/`, invoked with `/skill:<name>`.
-- **MCP** — plug in Model Context Protocol servers (stdio or HTTP); their
-  tools appear next to the built-ins.
+- **MCP** — Model Context Protocol servers (stdio or HTTP), connected on
+  demand: nothing dials at startup, `axol doctor` probes reachability, and
+  the agent itself runs `mcp_connect` when a task needs a server — its
+  tools then appear next to the built-ins as `mcp.<server>.<tool>`.
 - **Hooks** — run your own commands on `pre_tool_use`, `post_tool_use`,
   `session_end`; a pre-hook can block a call.
 - **Memory** — durable instructions in `AGENTS.md` (global
