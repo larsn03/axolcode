@@ -33,7 +33,44 @@ func (a *App) updateCmp() {
 			for _, s := range skill.Discovered(a.sess.ProjectDir(), a.cfg.Skills.Paths) {
 				name := "/skill:" + s.Name
 				if strings.HasPrefix(strings.ToLower(name), lower) {
-					out = append(out, cmdEntry{name, s.Description})
+					out = append(out, cmdEntry{name, s.Description, ""})
+				}
+			}
+			a.setCmp(out)
+			return
+		}
+	}
+	// /mode and /model offer their arguments like /skill: offers skills
+	if lower == "/mode" || strings.HasPrefix(lower, "/mode ") {
+		arg := strings.ToLower(strings.TrimSpace(v[len("/mode"):]))
+		if !strings.ContainsAny(arg, " \t\n") {
+			var out []cmdEntry
+			for _, m := range modeOrder {
+				if arg == "" || strings.HasPrefix(m, arg) {
+					name := "/mode " + m
+					d := modeDesc[m]
+					if m == a.sess.Mode() {
+						d = "current mode — " + d
+					}
+					out = append(out, cmdEntry{name, d, name + " "})
+				}
+			}
+			a.setCmp(out)
+			return
+		}
+	}
+	if lower == "/model" || strings.HasPrefix(lower, "/model ") {
+		arg := strings.ToLower(strings.TrimSpace(v[len("/model"):]))
+		if !strings.ContainsAny(arg, " \t\n") {
+			var out []cmdEntry
+			for _, ref := range a.cfg.ModelRefs() {
+				if arg == "" || strings.Contains(strings.ToLower(ref), arg) {
+					name := "/model " + ref
+					d := "switch to this model"
+					if ref == a.sess.ModelRef() {
+						d = "current model"
+					}
+					out = append(out, cmdEntry{name, d, name + " "})
 				}
 			}
 			a.setCmp(out)
@@ -123,7 +160,16 @@ func (a *App) cmpAccept() {
 	if !a.cmp.on || len(a.cmp.list) == 0 {
 		return
 	}
-	name := a.cmp.list[a.cmp.sel].name
+	e := a.cmp.list[a.cmp.sel]
+	if e.ins != "" {
+		val := e.ins
+		a.input.SetValue(val)
+		a.input.SetCursor(utf8.RuneCountInString(val))
+		a.resizeInput()
+		a.updateCmp()
+		return
+	}
+	name := e.name
 	if i := strings.IndexByte(name, ' '); i > 0 {
 		name = name[:i]
 	}
@@ -144,10 +190,14 @@ func (a *App) cmpSelectedExact() bool {
 		return true
 	}
 	name := a.cmp.list[a.cmp.sel].name
+	in := strings.ToLower(strings.TrimSpace(a.input.Value()))
+	if strings.EqualFold(in, name) {
+		return true // argument already typed — enter sends
+	}
 	if i := strings.IndexByte(name, ' '); i > 0 {
 		name = name[:i]
 	}
-	return strings.EqualFold(strings.TrimSpace(a.input.Value()), name)
+	return strings.EqualFold(in, strings.ToLower(name))
 }
 
 func (a *App) cmpView() string {

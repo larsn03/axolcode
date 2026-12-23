@@ -16,23 +16,34 @@ import (
 type cmdEntry struct {
 	name string // "/model [ref]" — args after the first space
 	desc string
+	ins  string // value tab inserts; empty = name up to the first space
 }
 
 // slashCmds feeds both /help and the inline autocompletion.
 var slashCmds = []cmdEntry{
-	{"/help", "show commands & keys"},
-	{"/model [ref]", "list or set model"},
-	{"/mode [name]", "manual · accept_edits · plan · yolo"},
-	{"/skill:", "load a skill bundle (pick a skill name)"},
-	{"/skills", "list discovered skills"},
-	{"/resume", "pick a previous session to continue"},
-	{"/compact [focus]", "summarize older context now"},
-	{"/context", "where the context window is spent"},
-	{"/mcp", "MCP server status"},
-	{"/todos", "current todo list"},
-	{"/clear", "fresh transcript (same session)"},
-	{"/version", "build info"},
-	{"/exit", "quit (or ctrl+c)"},
+	{"/help", "show commands & keys", ""},
+	{"/model [ref]", "list or set model", "/model "},
+	{"/mode [name]", "manual · accept_edits · plan · yolo", "/mode "},
+	{"/skill:", "load a skill bundle (pick a skill name)", ""},
+	{"/skills", "list discovered skills", ""},
+	{"/resume", "pick a previous session to continue", ""},
+	{"/compact [focus]", "summarize older context now", ""},
+	{"/context", "where the context window is spent", ""},
+	{"/mcp", "MCP server status", ""},
+	{"/todos", "current todo list", ""},
+	{"/clear", "fresh transcript (same session)", ""},
+	{"/version", "build info", ""},
+	{"/exit", "quit (or ctrl+c)", ""},
+}
+
+// modeOrder and modeDesc back both /mode and its autocompletion.
+var modeOrder = []string{"manual", "accept_edits", "plan", "yolo"}
+
+var modeDesc = map[string]string{
+	"manual":       "ask before each mutation",
+	"accept_edits": "auto-approve file edits, ask for bash",
+	"plan":         "read-only mode — perfect for planning",
+	"yolo":         "act first, no prompts (deny rules still apply)",
 }
 
 // baseName strips the argument part: "/model [ref]" → "/model".
@@ -180,7 +191,7 @@ func (a *App) cycleMode() {
 		a.setStatus("still working — esc first, then shift+tab")
 		return
 	}
-	order := []string{"manual", "accept_edits", "plan", "yolo"}
+	order := modeOrder
 	cur := a.sess.Mode()
 	idx := 0
 	for i, m := range order {
@@ -195,12 +206,7 @@ func (a *App) cycleMode() {
 }
 
 func (a *App) cmdMode(rest string) {
-	modes := map[string]string{
-		"manual":       "ask before each mutation",
-		"accept_edits": "auto-approve file edits, ask for bash",
-		"plan":         "read-only mode — perfect for planning",
-		"yolo":         "act first, no prompts (deny rules still apply)",
-	}
+	modes := modeDesc
 	if rest == "" {
 		var names []string
 		for m := range modes {

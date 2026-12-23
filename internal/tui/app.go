@@ -4,6 +4,7 @@ package tui
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -13,6 +14,8 @@ import (
 	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/muesli/reflow/wordwrap"
 
 	"github.com/larsn03/axolcode/internal/agentcore"
 	"github.com/larsn03/axolcode/internal/config"
@@ -20,7 +23,7 @@ import (
 )
 
 // Version is set via ldflags at build time.
-var Version = "0.8.0-dev"
+var Version = "0.9.0-dev"
 
 // Messages exchanged with the agent goroutine.
 type (
@@ -157,7 +160,15 @@ func (a *App) Init() tea.Cmd {
 
 func (a *App) focusInput() tea.Cmd { return a.input.Focus() }
 
+// reMouseLeak matches SGR mouse reports that some terminals deliver split
+// across reads: the ESC arrives alone, the rest lands in the input as text.
+var reMouseLeak = regexp.MustCompile(`^(\[<[0-9]+(;[0-9]+)*[mM~]|\[M.{6})`)
+
 func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if km, ok := msg.(tea.KeyMsg); ok && reMouseLeak.MatchString(km.String()) {
+		return a, nil
+	}
+
 	var cmds []tea.Cmd
 
 	switch msg := msg.(type) {
@@ -588,7 +599,30 @@ func (a *App) shortcutsLine() string {
 			kcol("esc") + StyleFaint.Render(" clear"),
 			kcol("ctrl+c") + StyleFaint.Render(" quit")}
 	}
-	return strings.Join(toks, sep)
+	line := strings.Join(toks, sep)
+	if a.w > 0 && lipgloss.Width(line) > a.w-2 {
+		// narrow terminal: shed the least essential hints, then hard-truncate
+		for _, drop := range []string{"scroll history", "complete", "remember rule", "model", "mode", "interrupts too", "pick", "clear"} {
+			if lipgloss.Width(strings.Join(toks, sep)) <= a.w-2 {
+				break
+			}
+			var kept []string
+			for _, t := range toks {
+				if !strings.Contains(t, drop) {
+					kept = append(kept, t)
+				}
+			}
+			toks = kept
+		}
+		line = strings.Join(toks, sep)
+		if lipgloss.Width(line) > a.w-2 {
+			line = ansi.Truncate(line, a.w-2, "")
+			if line == "" {
+				line = " "
+			}
+		}
+	}
+	return line
 }
 
 func (a *App) inputView() string {
@@ -656,7 +690,7 @@ func (a *App) refresh() {
 	if a.stream != "" {
 		content += "\n\n" + StylePrompt.Render("… ") + styleStream(a.stream)
 	}
-	a.viewport.SetContent(content)
+	a.viewport.SetContent(wrapToWidth(content, a.w))
 	if a.pinned {
 		a.viewport.SetYOffset(1 << 30)
 	}
@@ -666,6 +700,15 @@ func (a *App) checkPin() {
 	if a.viewport.AtBottom() {
 		a.pinned = true
 	}
+}
+
+// wrapToWidth soft-wraps text to the terminal width so long tool output and
+// error lines stay readable instead of being clipped at the right edge.
+func wrapToWidth(s string, w int) string {
+	if w < 24 {
+		return s
+	}
+	return wordwrap.String(s, w)
 }
 
 func (a *App) commitStream() {
