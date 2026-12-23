@@ -2,7 +2,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="520" height="360" viewBox="0 0 480 320">
   <!-- palette: gills/fin = magenta, body = lavender, highlight = bright, eye = blue -->
   <!-- gills left (behind head) -->
-  <g stroke="#ff00ff" stroke-linecap="round" fill="none">
+  <g stroke="#b44dff" stroke-linecap="round" fill="none">
     <path d="M185,85 C150,60 120,40 95,15"  stroke-width="25"/>
     <path d="M110,28 L75,20"                stroke-width="14"/>
     <path d="M175,115 C130,105 90,95 52,88" stroke-width="25"/>
@@ -11,7 +11,7 @@
     <path d="M85,178 L60,168"                stroke-width="14"/>
   </g>
   <!-- gills right -->
-  <g stroke="#ff00ff" stroke-linecap="round" fill="none">
+  <g stroke="#b44dff" stroke-linecap="round" fill="none">
     <path d="M330,70 C365,45 395,28 420,6"   stroke-width="26"/>
     <path d="M400,22 L430,12"                stroke-width="14"/>
     <path d="M338,105 C385,95 425,85 458,78" stroke-width="26"/>
@@ -22,7 +22,7 @@
   <!-- tail sweeping down-left (behind body) -->
   <path d="M228,200 C160,232 88,260 22,302 C60,316 98,306 128,292 C170,270 214,252 244,248 Z" fill="#a8aef2"/>
   <!-- fin ridge on tail -->
-  <path d="M208,216 C152,240 92,266 38,294" stroke="#ff00ff" stroke-width="12" fill="none" stroke-linecap="round"/>
+  <path d="M208,216 C152,240 92,266 38,294" stroke="#b44dff" stroke-width="12" fill="none" stroke-linecap="round"/>
   <!-- hind feet -->
   <ellipse cx="160" cy="262" rx="19" ry="12" fill="#8f96ec" transform="rotate(28 160 262)"/>
   <ellipse cx="205" cy="282" rx="17" ry="11" fill="#8f96ec" transform="rotate(18 205 282)"/>
@@ -41,5 +41,5 @@
   <ellipse cx="216" cy="112" rx="20" ry="25" fill="#2030e0" transform="rotate(-8 216 112)"/>
   <ellipse cx="297" cy="98" rx="18" ry="23" fill="#2030e0" transform="rotate(-4 297 98)"/>
   <!-- tiny smile -->
-  <path d="M245,158 Q258,166 272,157" stroke="#ff00ff" stroke-width="9" fill="none" stroke-linecap="round"/>
+  <path d="M238,150 Q258,176 278,148" stroke="#b44dff" stroke-width="5" fill="none" stroke-linecap="round"/>
 </svg>

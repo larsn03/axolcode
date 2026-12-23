@@ -27,7 +27,16 @@ func ConnectAll(ctx context.Context, cfg *config.Config) *Manager {
 			continue
 		}
 		s.Name = name
-		c, err := Connect(ctx, name, s.Type, s.Command, s.Args, s.Env, s.URL, s.Headers)
+		cmd := config.ExpandHome(s.Command)
+		var args []string
+		for _, a := range s.Args {
+			args = append(args, config.ExpandHome(a))
+		}
+		env := map[string]string{}
+		for k, v := range s.Env {
+			env[k] = config.ExpandHome(v)
+		}
+		c, err := Connect(ctx, name, s.Type, cmd, args, env, s.URL, s.Headers)
 		if err != nil {
 			m.Errors[name] = err.Error()
 			continue

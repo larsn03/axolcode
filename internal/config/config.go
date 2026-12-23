@@ -251,6 +251,19 @@ sessions:
   title_mode: first_prompt   # first_prompt | small_model
 `
 
+// ExpandHome rewrites a leading ~ (or ~/) into the user's home directory.
+// Config values like skill paths and MCP commands may use ~ for convenience.
+func ExpandHome(s string) string {
+	if s != "~" && !strings.HasPrefix(s, "~/") {
+		return s
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return s
+	}
+	return filepath.Join(home, strings.TrimPrefix(strings.TrimPrefix(s, "~"), "/"))
+}
+
 // Home returns the state directory ($AXOLCODE_HOME or ~/.axolcode).
 func Home() (string, error) {
 	if h := os.Getenv("AXOLCODE_HOME"); h != "" {

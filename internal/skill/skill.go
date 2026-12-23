@@ -10,6 +10,8 @@ import (
 	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/larsn03/axolcode/internal/config"
 )
 
 // Skill is one discovered skill.
@@ -25,7 +27,7 @@ func Discovered(projectDir string, searchPaths []string) []Skill {
 	var seen = map[string]bool{}
 	var out []Skill
 	for _, sp := range searchPaths {
-		root := sp
+		root := config.ExpandHome(sp)
 		if !filepath.IsAbs(root) {
 			root = filepath.Join(projectDir, root)
 		}

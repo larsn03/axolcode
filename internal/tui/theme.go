@@ -6,6 +6,8 @@ import "github.com/charmbracelet/lipgloss"
 var (
 	pink      = lipgloss.Color("#ff71a3") // axolotl pink
 	pinkDim   = lipgloss.Color("#c9577e")
+	violet    = lipgloss.Color("#b46bff") // axolotl purple (mascot)
+	violetDim = lipgloss.Color("#9a72d6")
 	teal      = lipgloss.Color("#39c2b1")
 	green     = lipgloss.Color("#7fd961")
 	amber     = lipgloss.Color("#e8b95c")
@@ -18,7 +20,8 @@ var (
 	borderCol = lipgloss.Color("#4a3d40")
 
 	StylePrompt    = lipgloss.NewStyle().Foreground(pink).Bold(true)
-	axolBody       = lipgloss.NewStyle().Foreground(pink)
+	axolBody       = lipgloss.NewStyle().Foreground(violetDim)
+	axolFin        = lipgloss.NewStyle().Foreground(violet).Bold(true)
 	StyleUser      = lipgloss.NewStyle().Foreground(fg)
 	StyleInfo      = lipgloss.NewStyle().Foreground(teal)
 	StyleWarn      = lipgloss.NewStyle().Foreground(amber)

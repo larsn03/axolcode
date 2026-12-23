@@ -102,7 +102,5 @@ Override the location with `AXOLCODE_HOME`.
 
 ## License
 
-[MITNC — MIT No Claude](LICENSE). You may use, modify and distribute this
-software under MIT terms, with one extra condition aimed squarely at
-Anthropic: they may not use it to train or improve ML models, or to ship a
-substantially similar product. Everyone else keeps plain MIT freedom.
+[MIT](LICENSE). Free to use, modify and distribute — the classic MIT terms,
+no fine print.

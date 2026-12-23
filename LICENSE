@@ -1,4 +1,4 @@
-MIT No Claude (MITNC)
+MIT License
 
 Copyright (c) 2026 Lars Nieswandt
 
@@ -11,14 +11,6 @@ furnished to do so, subject to the following conditions:
 
 The above copyright notice and this permission notice shall be included in all
 copies or substantial portions of the Software.
-
-Additional condition ("No Claude"):
-
-Notwithstanding the grant above, Anthropic PBC and its affiliates ("Anthropic")
-may not use the Software, in whole or in part, to train, fine-tune, evaluate,
-or otherwise improve machine-learning models, nor to build, market, or
-distribute a substantially similar product. This additional condition binds
-only Anthropic; all other recipients retain the full MIT grant as stated above.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,

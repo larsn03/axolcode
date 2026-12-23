@@ -21,9 +21,9 @@ const axolotlArt = `
     #############,,,,oooo,,...oooo,,,#############
           #######,,,,ooooo,,,,oooo,,,####
                  ,,,,,ooo,,,,,,,,,,,,####
-           ########,,,,,,,####,,,,,,###########
-      ############ ,,,,,,,####,,,,,      #########
-     ######        ,,,,,,,,,,..,,,            ####
+           ########,,,,,,##,,##,,,,,###########
+      ############ ,,,,,,,,##,,,,,,      #########
+     ######        ,,,,,.,,,,..,,,            ####
                    ,,,,,.......,,,
                  ###,,,,,,...,,,,,,
              ######,,,,,,,,,,,,,,,,
@@ -46,7 +46,7 @@ var axolotlTips = []string{
 	"Tab completes slash commands while you type.",
 }
 
-// renderArt paints the mascot: gills and fin bold pink, body soft pink,
+// renderArt paints the mascot: gills and fin bold violet, body soft violet,
 // eyes bright.
 func renderArt() string {
 	features := "Xc#:;|+*"
@@ -57,7 +57,7 @@ func renderArt() string {
 			case r == 'o':
 				sb.WriteString(StyleUser.Render("o"))
 			case strings.ContainsRune(features, r):
-				sb.WriteString(StylePrompt.Render(string(r)))
+				sb.WriteString(axolFin.Render(string(r)))
 			case r == '.' || r == ',' || r == '·':
 				sb.WriteString(axolBody.Render(string(r)))
 			default:

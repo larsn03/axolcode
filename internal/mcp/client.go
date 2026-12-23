@@ -295,7 +295,7 @@ func Connect(ctx context.Context, name, kind, command string, args []string, env
 	var tr transport
 	var err error
 	switch kind {
-	case "stdio":
+	case "", "stdio":
 		tr, err = newStdio(ctx, command, args, env)
 	case "http":
 		tr = newHTTP(url, headers)
