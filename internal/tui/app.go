@@ -20,7 +20,7 @@ import (
 )
 
 // Version is set via ldflags at build time.
-var Version = "0.6.0-dev"
+var Version = "0.7.0-dev"
 
 // Messages exchanged with the agent goroutine.
 type (
@@ -196,6 +196,22 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		var cmd tea.Cmd
 		a.spin, cmd = a.spin.Update(msg)
 		return a, cmd
+
+	case tea.MouseMsg:
+		// wheel over the transcript: browse old messages, wheel back re-pins
+		if msg.Action == tea.MouseActionPress {
+			switch msg.Button {
+			case tea.MouseButtonWheelUp:
+				a.pinned = false
+				a.viewport.LineUp(3)
+				a.refresh()
+			case tea.MouseButtonWheelDown:
+				a.viewport.LineDown(3)
+				a.checkPin()
+				a.refresh()
+			}
+		}
+		return a, nil
 	}
 
 	// Modal states get first refusal on keys.
@@ -315,8 +331,14 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return a, nil
 		case "pgup":
 			a.pinned = false
-			a.viewport.LineUp(20)
+			a.viewport.LineUp(a.h / 3)
 			return a, nil
+		case "ctrl+u":
+			if a.input.Value() == "" {
+				a.pinned = false
+				a.viewport.LineUp(a.h / 3)
+				return a, nil
+			}
 		case "tab":
 			if a.cmp.on {
 				a.cmpAccept()
@@ -333,9 +355,15 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return a, nil
 			}
 		case "pgdown", "f":
-			a.viewport.LineDown(20)
+			a.viewport.LineDown(a.h / 3)
 			a.checkPin()
 			return a, nil
+		case "ctrl+d":
+			if a.input.Value() == "" {
+				a.viewport.LineDown(a.h / 3)
+				a.checkPin()
+				return a, nil
+			}
 		}
 	}
 
@@ -367,8 +395,13 @@ func (a *App) View() string {
 	sb.WriteString(a.header())
 	sb.WriteString("\n")
 	if a.picker != nil {
-		sb.WriteString(a.pickerView())
+		block := strings.TrimRight(a.pickerView(), "\n")
+		n := strings.Count(block, "\n") + 1
+		sb.WriteString(block)
 		sb.WriteString("\n")
+		if pad := a.h - lipgloss.Height(a.header()) - n - 1 /* hint */ - 2; /* footer */ pad > 0 {
+			sb.WriteString(strings.Repeat("\n", pad))
+		}
 		sb.WriteString(StyleFaint.Render("type to filter · ↑↓ move · enter resume · d delete · esc back"))
 		sb.WriteString("\n" + a.footer())
 		return sb.String()
@@ -401,7 +434,8 @@ func (a *App) resize() {
 		a.w = 40
 	}
 	inputH := a.input.Height()
-	used := lipgloss.Height(a.header()) + 1 /* vp nl */ + 1 + inputH + 1 + 1 + a.cmpHeight() + 2 /* footer */
+	// view rows: header + viewport + cmp + status + input + 2-row footer
+	used := lipgloss.Height(a.header()) + 1 /* status */ + inputH + a.cmpHeight() + 2 /* footer */
 	vpH := a.h - used
 	if vpH < 3 {
 		vpH = 3
@@ -460,17 +494,17 @@ func (a *App) footer() string {
 	}
 	var parts []string
 	parts = append(parts, st.Render(" "+strings.ToUpper(mode)+" "))
-	parts = append(parts, StyleDim.Render(a.sess.ModelRef()))
+	parts = append(parts, StyleUser.Render(a.sess.ModelRef()))
 	host := "local"
 	if a.sess.Be.Remote() {
 		host = a.sess.Be.Host()
 	}
-	parts = append(parts, StyleInfo.Render(host))
+	parts = append(parts, lipgloss.NewStyle().Foreground(teal).Bold(true).Render(host))
 
 	used, window := a.sess.CtxUsed(), a.sess.ContextWindow()
 	if window > 0 {
 		frac := float64(used) / float64(window)
-		ctxCol := StyleFaint
+		ctxCol := lipgloss.NewStyle().Foreground(green).Bold(true)
 		switch {
 		case frac > 0.9:
 			ctxCol = StyleErr
@@ -486,7 +520,7 @@ func (a *App) footer() string {
 				done++
 			}
 		}
-		parts = append(parts, StyleFaint.Render(fmt.Sprintf("todos %d/%d", done, len(todos))))
+		parts = append(parts, StyleWarn.Render(fmt.Sprintf("todos %d/%d", done, len(todos))))
 	}
 
 	var right string
@@ -499,7 +533,7 @@ func (a *App) footer() string {
 		parts = append(parts, StyleWarn.Render(fmt.Sprintf("working %s · %d tool call(s)",
 			time.Since(a.busyStart).Truncate(time.Second), a.toolsRun)))
 	default:
-		right = "AxolCode v" + strings.TrimPrefix(Version, "v")
+		right = StylePrompt.Render("AxolCode v") + StyleUser.Render(strings.TrimPrefix(Version, "v"))
 	}
 
 	sep := StyleFaint.Render(" · ")
@@ -509,29 +543,52 @@ func (a *App) footer() string {
 		gap := a.w - 2 /* bar padding */ - lipgloss.Width(left) - lipgloss.Width(right)
 		if gap < 2 {
 			gap = 2
-			line = left + " " + StyleFaint.Render(right)
+			line = left + " " + right
 		} else {
-			line = left + strings.Repeat(" ", gap) + StyleFaint.Render(right)
+			line = left + strings.Repeat(" ", gap) + right
 		}
 	}
-	bar := lipgloss.NewStyle().Background(bgPrompt).Padding(0, 1)
-	return bar.MaxWidth(a.w).Render(line) + "\n" + bar.MaxWidth(a.w).Render(a.shortcutsLine())
+	bar := lipgloss.NewStyle().Background(bgPrompt).Foreground(fgDim).Padding(0, 1).Width(a.w)
+	return bar.Render(line) + "\n" + bar.Render(a.shortcutsLine())
 }
+
+// kcol paints a key name in the shortcut row.
+func kcol(s string) string  { return StyleInfo.Render(s) }
+func kpink(s string) string { return StylePrompt.Render(s) }
 
 // shortcutsLine is the second footer row: keys that apply to the current state.
 func (a *App) shortcutsLine() string {
+	sep := StyleFaint.Render(" · ")
+	var toks []string
 	switch {
 	case a.perm != nil:
-		return "y allow · a allow + remember rule · n deny"
+		toks = []string{StyleToolOK.Render("y") + StyleFaint.Render(" allow"),
+			kcol("a") + StyleFaint.Render(" allow + remember rule"),
+			StyleErr.Render("n") + StyleFaint.Render(" deny")}
 	case a.question != nil:
-		return "1-9 choose an option · type an answer + enter · esc cancel"
+		toks = []string{kcol("1-9") + StyleFaint.Render(" choose an option"),
+			kcol("enter") + StyleFaint.Render(" send typed answer"),
+			kcol("esc") + StyleFaint.Render(" cancel")}
 	case a.busy:
-		return "esc interrupt the turn · ctrl+c interrupts too"
+		toks = []string{StyleWarn.Render("esc") + StyleFaint.Render(" interrupt the turn"),
+			StyleWarn.Render("ctrl+c") + StyleFaint.Render(" interrupts too")}
 	case a.picker != nil:
-		return "↑↓ move · enter resume · d delete · esc back"
+		toks = []string{kcol("type") + StyleFaint.Render(" filter"),
+			kcol("↑↓") + StyleFaint.Render(" move"),
+			kcol("enter") + StyleFaint.Render(" resume"),
+			kcol("d") + StyleFaint.Render(" delete"),
+			kcol("esc") + StyleFaint.Render(" back")}
 	default:
-		return "tab complete · ↑↓ pick · enter send · ctrl+p model · shift+tab mode · /help commands · esc clear · ctrl+c quit"
+		toks = []string{kpink("tab") + StyleFaint.Render(" complete"),
+			kpink("↑↓") + StyleFaint.Render(" pick"),
+			kcol("enter") + StyleFaint.Render(" send"),
+			kpink("ctrl+p") + StyleFaint.Render(" model"),
+			kpink("shift+tab") + StyleFaint.Render(" mode"),
+			kcol("pgup/f") + StyleFaint.Render(" scroll history"),
+			kcol("esc") + StyleFaint.Render(" clear"),
+			kcol("ctrl+c") + StyleFaint.Render(" quit")}
 	}
+	return strings.Join(toks, sep)
 }
 
 func (a *App) inputView() string {

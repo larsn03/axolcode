@@ -128,6 +128,9 @@ func (a *App) cmpAccept() {
 		name = name[:i]
 	}
 	val := name + " "
+	if strings.HasSuffix(name, ":") {
+		val = name // /skill: takes its argument glued on — no trailing space
+	}
 	a.input.SetValue(val)
 	a.input.SetCursor(utf8.RuneCountInString(val))
 	a.resizeInput()

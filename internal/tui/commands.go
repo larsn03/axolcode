@@ -23,7 +23,7 @@ var slashCmds = []cmdEntry{
 	{"/help", "show commands & keys"},
 	{"/model [ref]", "list or set model"},
 	{"/mode [name]", "manual · accept_edits · plan · yolo"},
-	{"/skill:<name> [txt]", "load a skill bundle"},
+	{"/skill:", "load a skill bundle (pick a skill name)"},
 	{"/skills", "list discovered skills"},
 	{"/resume", "pick a previous session to continue"},
 	{"/compact [focus]", "summarize older context now"},
@@ -116,7 +116,7 @@ const helpText = `Commands
 Keys
   enter send · tab complete commands · ↑↓ pick candidate · esc interrupt/clear
   ctrl+p cycle model · shift+tab cycle permission mode
-  ctrl+c quit · pgup/f scroll history
+  ctrl+c quit · mouse wheel / pgup / f scroll history
   y/n/a on permission prompts (a = always-allow the suggested rule)`
 
 func (a *App) cmdModel(rest string) {
