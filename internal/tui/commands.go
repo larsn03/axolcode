@@ -131,6 +131,8 @@ const helpText = `Commands
 Keys
   enter send · tab complete commands and @paths · ↑↓ pick candidate · esc interrupt/clear
   @path attach a file/folder to your message (model gets a bounded excerpt)
+  paste links or bulk text turn into [link]/[pasted] chips — expanded on send
+  pasting a file path becomes an @mention; mentions show as ⛁ chips in history
   ctrl+p cycle model · shift+tab cycle permission mode
   ctrl+t toggle thinking blocks · ctrl+o toggle tool output
   ctrl+c quit · mouse wheel / pgup / f scroll history

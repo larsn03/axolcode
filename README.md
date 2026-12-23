@@ -105,6 +105,11 @@ search:
   (`axol .` just works, the agent won't ask "which folder is this?"), and
   the agent keeps its playground in `/tmp` instead of cluttering your repo.
   ESC truly stops a turn mid-stream.
+- **Tidy input** — pasting a link or a wall of text never floods the
+  prompt: it becomes a small `[link #1]` / `[pasted #2]` chip and only
+  expands into full content when sent; pasting a file path turns straight
+  into an `@mention`. In the transcript, mentions render as compact purple
+  `⛁` chips. Two-finger scrolling never leaks escape crumbs into your text.
 
 ## Commands & keys
 
@@ -113,6 +118,7 @@ search:
 | `enter` | send · `esc` interrupt current turn / clear input · `ctrl+c` quit |
 | `pgup` / `f` | scroll transcript history |
 | `@path` | attach a file or folder to your message — tab completes paths |
+| `paste` | links/bulk text become chips — expanded only when sent |
 | `ctrl+t` / `ctrl+o` | show/hide thinking blocks · show/hide tool output |
 | `y` / `n` / `a` | answer permission prompts (`a` = always allow suggested rule) |
 | `/model [ref]` · `/mode [m]` | switch model / permission mode |

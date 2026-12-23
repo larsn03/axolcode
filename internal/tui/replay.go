@@ -31,7 +31,7 @@ func (a *App) replayTranscript() {
 		switch m.Role {
 		case provider.RoleUser:
 			a.sections = append(a.sections, section{
-				head: StylePrompt.Render("❯ ") + StyleUser.Render(truncateLines(m.Text, 20)),
+				head: StylePrompt.Render("❯ ") + StyleUser.Render(chipMentions(truncateLines(m.Text, 20))),
 			})
 		case provider.RoleAssistant:
 			if m.Text != "" || m.Thinking != "" {

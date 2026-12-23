@@ -85,6 +85,19 @@ func styleThinkBlock(s string, w int) string {
 	return thinkHead.Render("  ◦ thinking") + "\n" + strings.Join(lines, "\n")
 }
 
+// chipMentions decorates @-references inside user message lines: the raw
+// "@report.pdf" becomes a compact violet "⛁ report.pdf" chip, pi-style.
+// Only the rendering changes — expansion still reads the raw text.
+func chipMentions(text string) string {
+	return reAtMention.ReplaceAllStringFunc(text, func(m string) string {
+		sm := reAtMention.FindStringSubmatch(m)
+		if sm == nil {
+			return m
+		}
+		return strings.TrimSuffix(m, "@"+sm[1]) + mentionChip.Render("⛁ "+sm[1])
+	})
+}
+
 // shortPath abbreviates a project dir for the status bar: home becomes ~,
 // over-long paths keep their tail.
 func shortPath(p string) string {

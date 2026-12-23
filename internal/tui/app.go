@@ -24,7 +24,7 @@ import (
 )
 
 // Version is set via ldflags at build time.
-var Version = "0.13.0-dev"
+var Version = "0.14.0-dev"
 
 // Messages exchanged with the agent goroutine.
 type (
@@ -38,7 +38,8 @@ type (
 		q     agentcore.Question
 		reply chan string
 	}
-	tickMsg time.Time
+	tickMsg    time.Time
+	escHoldMsg struct{} // timer: decide whether held esc/[ was mouse residue
 )
 
 type permState struct {
@@ -79,6 +80,11 @@ type App struct {
 	question *questionState
 	picker   *pickerState
 	cmp      cmpState
+
+	held      []string  // esc/[ suspects from possible split mouse reports
+	lastWheel time.Time // recent wheel means held suspects are residue
+	pasteN    int       // chip counter for bracketed pastes
+	pastes    map[int]string
 
 	status   string
 	quitting bool
@@ -207,6 +213,10 @@ var reMouseLeak = regexp.MustCompile(`^(?:\x1b|\x1b\[|\[)?<\d{1,4}(;\d{1,4})*[Mm
 
 func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if km, ok := msg.(tea.KeyMsg); ok && reMouseLeak.MatchString(km.String()) {
+		// a fragment of a split mouse report — any held esc/[ suspect was
+		// the head of this very burst; swallow both and note mouse activity.
+		a.held = nil
+		a.lastWheel = time.Now()
 		return a, nil
 	}
 
@@ -254,7 +264,13 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.spin, cmd = a.spin.Update(msg)
 		return a, cmd
 
+	case escHoldMsg:
+		a.releaseHeld(true)
+		return a, nil
+
 	case tea.MouseMsg:
+		a.held = nil // any real mouse event means the leaked bytes were mouse
+		a.lastWheel = time.Now()
 		// wheel over the transcript: browse old messages, wheel back re-pins
 		if msg.Action == tea.MouseActionPress {
 			switch msg.Button {
@@ -321,6 +337,32 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// free-form answers use the regular input
 	}
 
+	// Bracketed paste arrives as one flagged KeyMsg (or, on terminals
+	// without the markers, as one long rune burst): turn it into a chip
+	// instead of flooding the input (pi-style).
+	if km, ok := msg.(tea.KeyMsg); ok && (km.Paste || (km.Type == tea.KeyRunes && len(km.Runes) >= pasteChipRuneLen)) {
+		a.insertPaste(string(km.Runes))
+		a.updateCmp()
+		return a, nil
+	}
+
+	// Some terminals slice SGR mouse reports into fragments: a lone "esc" or
+	// "[" lands in the input and a full report follows milliseconds later.
+	// Hold these suspects; if a mouse fragment or mouse event trails them,
+	// swallow the whole burst, otherwise replay them as real keystrokes.
+	if km, ok := msg.(tea.KeyMsg); ok {
+		switch km.String() {
+		case "esc", "[", "alt+[", "alt+<", "alt+;", "alt+M":
+			// a split SGR report arrives as ESC-prefixed crumbs: terminals
+			// that flush "\x1b[" early deliver it as alt+'[' or plain esc/[, and the numeric fragment trails milliseconds later.
+			a.held = append(a.held, km.String())
+			return a, tea.Tick(250*time.Millisecond, func(time.Time) tea.Msg { return escHoldMsg{} })
+		}
+		if len(a.held) > 0 {
+			a.releaseHeld(false)
+		}
+	}
+
 	if km, ok := msg.(tea.KeyMsg); ok {
 		switch km.String() {
 		case "ctrl+c":
@@ -333,18 +375,7 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return a, nil
 		case "esc":
-			if a.cmp.on {
-				a.closeCmp()
-				return a, nil
-			}
-			if a.busy {
-				a.sess.Cancel()
-				a.setStatus("interrupting…")
-			} else {
-				a.input.Reset()
-				a.setStatus("")
-			}
-			return a, nil
+			return a, a.doEsc()
 		case "enter":
 			if a.cmp.on && !a.cmpSelectedExact() {
 				a.cmpAccept()
@@ -432,11 +463,52 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 
+	// bracketed paste chip safety net: any paste that reaches this far
+	// still lands in the input as-is.
 	var cmd tea.Cmd
 	a.input, cmd = a.input.Update(msg)
 	a.resizeInput()
 	a.updateCmp()
 	return a, cmd
+}
+
+// doEsc is the ESC action, shared by the key handler and the mouse-fragment
+// replay above.
+func (a *App) doEsc() tea.Cmd {
+	if a.cmp.on {
+		a.closeCmp()
+		return nil
+	}
+	if a.busy {
+		a.sess.Cancel()
+		a.setStatus("interrupting…")
+	} else {
+		a.input.Reset()
+		a.setStatus("")
+	}
+	return nil
+}
+
+// releaseHeld decides what the held esc/[ fragments were: mouse residue
+// (swallow) or genuine keystrokes (replay into the input).
+func (a *App) releaseHeld(timeout bool) {
+	if len(a.held) == 0 {
+		return
+	}
+	chain := a.held
+	a.held = nil
+	if timeout && time.Since(a.lastWheel) < 1500*time.Millisecond {
+		return // a two-finger scroll just passed through — those bytes were mouse
+	}
+	for _, h := range chain {
+		if h == "esc" {
+			a.doEsc()
+		} else {
+			a.input.InsertString(strings.TrimPrefix(h, "alt+"))
+		}
+	}
+	a.resizeInput()
+	a.updateCmp()
 }
 
 // resizeInput grows the textarea with its content (1..6 lines).
@@ -818,12 +890,12 @@ func (a *App) commitStream() {
 // ---- turn lifecycle ----
 
 func (a *App) startTurn(text string) {
-	a.addSection(StylePrompt.Render("❯ ") + StyleUser.Render(truncateLines(text, 20)))
+	a.addSection(StylePrompt.Render("❯ ") + StyleUser.Render(chipMentions(truncateLines(text, 20))))
 	a.startAgent(func(ctx context.Context, onEvent func(agentcore.Event)) error {
 		// @-mentions expand into bounded file excerpts (or real image
 		// attachments for vision models); the transcript above keeps the
 		// raw text the user typed.
-		send, imgs := a.expandAt(text)
+		send, imgs := a.expandAt(a.expandPastes(text))
 		return a.sess.Run(ctx, send, imgs, onEvent)
 	}, text != "")
 }

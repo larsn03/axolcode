@@ -19,7 +19,14 @@ import (
 // images are sent as real attachments when the model declares vision
 // (inputs: [text, images]). The transcript keeps the raw mention.
 
-var reAtMention = regexp.MustCompile(`(?:^|\s)@([^\s,.;:!?"')\]}]{1,300})`)
+// dots are allowed inside a mention (@note.txt); trailing sentence
+// punctuation is trimmed in resolveMention so "@x.txt!" still resolves.
+var reAtMention = regexp.MustCompile(`(?:^|\s)@([^\s,;:!?"')\]}<]{1,300})`)
+
+// trimMention strips sentence punctuation that clung to a mention.
+func trimMention(s string) string {
+	return strings.TrimRight(s, `.,;:!?'")`)
+}
 
 const (
 	atFileBudget  = 16000 // chars of text per attached document
@@ -38,7 +45,7 @@ func (a *App) expandAt(text string) (string, []provider.Image) {
 	seen := map[string]bool{}
 	var paths []string
 	for _, m := range reAtMention.FindAllStringSubmatch(text, -1) {
-		p := m[1]
+		p := trimMention(m[1])
 		if p == "" || seen[p] {
 			continue
 		}

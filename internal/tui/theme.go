@@ -25,6 +25,7 @@ var (
 	thinkHead      = lipgloss.NewStyle().Foreground(violet).Bold(true).Italic(true)
 	thinkStyle     = lipgloss.NewStyle().Foreground(violetDim).Italic(true)
 	StyleUser      = lipgloss.NewStyle().Foreground(fg)
+	mentionChip    = lipgloss.NewStyle().Foreground(violet).Bold(true)
 	StyleInfo      = lipgloss.NewStyle().Foreground(teal)
 	StyleWarn      = lipgloss.NewStyle().Foreground(amber)
 	StyleErr       = lipgloss.NewStyle().Foreground(red)
