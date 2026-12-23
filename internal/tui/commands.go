@@ -129,7 +129,8 @@ const helpText = `Commands
   /exit               quit (or ctrl+c)
 
 Keys
-  enter send · tab complete commands · ↑↓ pick candidate · esc interrupt/clear
+  enter send · tab complete commands and @paths · ↑↓ pick candidate · esc interrupt/clear
+  @path attach a file/folder to your message (model gets a bounded excerpt)
   ctrl+p cycle model · shift+tab cycle permission mode
   ctrl+t toggle thinking blocks · ctrl+o toggle tool output
   ctrl+c quit · mouse wheel / pgup / f scroll history

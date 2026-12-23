@@ -70,7 +70,8 @@ func (a *App) updatePicker(msg tea.Msg) (*pickerState, bool, tea.Cmd) {
 		a.bind(a.sess)
 		a.sections = nil
 		a.addSection(Splash(a.cfg, a.w))
-		a.addSection(StyleInfo.Render(fmt.Sprintf("resumed session %s — %q (%d earlier messages continue below)",
+		a.replayTranscript()
+		a.addSection(StyleInfo.Render(fmt.Sprintf("⟳ resumed session %s — %q (%d messages restored, continue below)",
 			rm.sum.ID, rm.sum.Title, len(rm.sess.Msgs()))))
 		a.refresh()
 		return p, true, nil

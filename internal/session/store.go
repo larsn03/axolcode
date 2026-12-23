@@ -166,6 +166,7 @@ func List(dir string) ([]Summary, error) {
 		}
 		info, _ := e.Info()
 		sum := Summary{ID: strings.TrimSuffix(e.Name(), ".jsonl")}
+		msgCount := 0
 		if info != nil {
 			sum.Size = info.Size()
 			sum.Updated = info.ModTime()
@@ -188,6 +189,7 @@ func List(dir string) ([]Summary, error) {
 				if r.Msg == nil {
 					continue
 				}
+				msgCount++
 				if r.Msg.Role == provider.RoleAssistant && strings.HasPrefix(r.Msg.Text, "✓") == false {
 					sum.Turns++
 				}
@@ -202,6 +204,9 @@ func List(dir string) ([]Summary, error) {
 					sum.Title = t
 				}
 			}
+		}
+		if msgCount == 0 {
+			continue // empty transcript — a session that never spoke
 		}
 		out = append(out, sum)
 	}

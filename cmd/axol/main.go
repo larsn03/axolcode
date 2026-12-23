@@ -21,10 +21,12 @@ var (
 
 func main() {
 	root := &cobra.Command{
-		Use:   "axol",
+		Use:   "axol [project-dir]",
 		Short: "AxolCode — an agentic terminal assistant that grows things back",
 		Long: "AxolCode is a terminal agent for coding, research and general work.\n" +
-			"Starts an interactive session; all work happens in the TUI.",
+			"Starts an interactive session; all work happens in the TUI.\n" +
+			"Positional argument picks the project directory: 'axol .' or 'axol ~/src/thing'.",
+		Args:          cobra.MaximumNArgs(1),
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		Version:       version + " (" + commit + ")",
@@ -48,8 +50,15 @@ func main() {
 	}
 }
 
-func run(cmd *cobra.Command, _ []string) error {
+func run(cmd *cobra.Command, args []string) error {
 	f := cmd.Flags()
+
+	// positional dir wins over --dir; with --ssh it names the remote project
+	flagDir, _ := f.GetString("dir")
+	argDir := ""
+	if len(args) == 1 {
+		argDir = args[0]
+	}
 
 	_, created, err := config.EnsureHome()
 	if err != nil {
@@ -86,14 +95,28 @@ func run(cmd *cobra.Command, _ []string) error {
 	var sessionStartErr error
 	var app *tui.App
 	if sshTarget != "" {
-		remote, err := tui.NewSSHSession(cfg, sshTarget, "")
+		project := "" // remote home unless named explicitly
+		if argDir != "" {
+			project = argDir
+		} else if f.Changed("dir") {
+			project = flagDir
+		}
+		remote, err := tui.NewSSHSession(cfg, sshTarget, project)
 		if err != nil {
 			sessionStartErr = fmt.Errorf("ssh session: %w", err)
 		} else {
 			app = tui.New(cfg, remote, mcpMgr)
 		}
 	} else {
-		dir, _ := f.GetString("dir")
+		dir := flagDir
+		if argDir != "" {
+			dir = argDir
+		}
+		if fi, err := os.Stat(dir); err != nil {
+			return fmt.Errorf("project directory %q: %w", dir, err)
+		} else if !fi.IsDir() {
+			return fmt.Errorf("project directory %q is not a directory", dir)
+		}
 		abs, _ := absPath(dir)
 		local, err := tui.NewSession(cfg, abs)
 		if err != nil {

@@ -194,11 +194,20 @@ func (s *Session) SetModel(prov provider.Provider, provName, modelID string, spe
 	}
 }
 
-// Finish closes the transcript (call on exit).
+// Finish closes the transcript (call on exit). A session that never said
+// anything — opened, maybe looked at, quit — leaves no file behind.
 func (s *Session) Finish() {
-	if s.Store != nil {
-		_ = s.Store.Close()
-		s.Store = nil
+	if s.Store == nil {
+		return
+	}
+	s.mu.Lock()
+	empty := len(s.msgs) == 0
+	s.mu.Unlock()
+	path := s.Store.Path()
+	_ = s.Store.Close()
+	s.Store = nil
+	if empty {
+		_ = os.Remove(path)
 	}
 }
 

@@ -1,31 +1,42 @@
 package tui
 
 import (
+	"context"
 	"fmt"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/larsn03/axolcode/internal/skill"
 )
 
-// Inline slash-command autocompletion: candidates render above the input,
-// tab accepts, up/down move through the full list (window scrolls with it).
+// Inline autocompletion: slash commands and @-file mentions. Candidates
+// render above the input, tab accepts, up/down move through the full list
+// (the window scrolls with the selection).
 
 const maxCmpShown = 8
 
 type cmpState struct {
-	list []cmdEntry
-	sel  int
-	on   bool
+	list  []cmdEntry
+	sel   int
+	on    bool
+	at    bool // @-mention mode (completing a path at the end of the input)
+	start int  // index of the '@' being completed
 }
 
 // updateCmp recomputes candidates from the current input value.
 func (a *App) updateCmp() {
 	v := a.input.Value()
 	if !strings.HasPrefix(v, "/") {
+		// @-mentions: complete file paths for a trailing "@token"
+		if tok := lastToken(v); strings.HasPrefix(tok, "@") && utf8.RuneCountInString(tok) <= 256 {
+			a.updateCmpAt(v, tok)
+			return
+		}
 		a.closeCmp()
 		return
 	}
+	a.cmp.at = false
 	lower := strings.ToLower(v)
 	if rest, ok := strings.CutPrefix(lower, "/skill:"); ok {
 		if !strings.ContainsAny(rest, " \t\n") {
@@ -90,6 +101,75 @@ func (a *App) updateCmp() {
 	a.setCmp(out)
 }
 
+// lastToken is the trailing whitespace-delimited word ("" when the input
+// ends with whitespace).
+func lastToken(v string) string {
+	if v == "" || strings.ContainsAny(v[len(v)-1:], " \t\n") {
+		return ""
+	}
+	i := strings.LastIndexAny(v, " \t\n")
+	return v[i+1:]
+}
+
+// updateCmpAt offers files and directories for an "@path" token typed at
+// the end of the input. Directories keep completing (insert "dir/"); files
+// complete with a trailing space.
+func (a *App) updateCmpAt(v, tok string) {
+	q := tok[1:]
+	dirPart, prefix := "", strings.ToLower(q)
+	if i := strings.LastIndex(q, "/"); i >= 0 {
+		dirPart, prefix = q[:i], strings.ToLower(q[i+1:])
+	}
+	rel := dirPart
+	if rel == "" {
+		rel = "."
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	infos, err := a.sess.Be.ListDir(ctx, a.sess.Be.Abs(rel))
+	if err != nil {
+		a.closeCmp()
+		return
+	}
+	var dirs, files []cmdEntry
+	for _, fi := range infos {
+		n := fi.Name()
+		if n == "." || n == ".." || strings.HasPrefix(n, ".") || n == "node_modules" {
+			continue
+		}
+		if prefix != "" && !strings.HasPrefix(strings.ToLower(n), prefix) {
+			continue
+		}
+		relPath := n
+		if dirPart != "" {
+			relPath = dirPart + "/" + n
+		}
+		if fi.IsDir() {
+			dirs = append(dirs, cmdEntry{"@" + relPath, "directory", "@" + relPath + "/"})
+		} else {
+			files = append(files, cmdEntry{"@" + relPath, humanSize(fi.Size()), "@" + relPath + " "})
+		}
+	}
+	all := append(dirs, files...) // directories first
+	if len(all) > 50 {
+		all = all[:50]
+	}
+	a.cmp.at = true
+	a.cmp.start = len(v) - len(tok)
+	a.setCmp(all)
+}
+
+func humanSize(n int64) string {
+	switch {
+	case n < 1024:
+		return fmt.Sprintf("%d B", n)
+	case n < 1024*1024:
+		return fmt.Sprintf("%.1f KiB", float64(n)/1024)
+	default:
+		return fmt.Sprintf("%.1f MiB", float64(n)/1048576)
+	}
+}
+
 func (a *App) setCmp(list []cmdEntry) {
 	prev := a.cmpHeight()
 	a.cmp.list = list
@@ -113,6 +193,7 @@ func (a *App) closeCmp() {
 	a.cmp.list = nil
 	a.cmp.on = false
 	a.cmp.sel = 0
+	a.cmp.at = false
 	a.resize()
 }
 
@@ -161,6 +242,18 @@ func (a *App) cmpAccept() {
 		return
 	}
 	e := a.cmp.list[a.cmp.sel]
+	if a.cmp.at {
+		// replace the trailing @token with the accepted path
+		val := a.input.Value()
+		if a.cmp.start <= len(val) {
+			val = val[:a.cmp.start] + e.ins
+			a.input.SetValue(val)
+			a.input.SetCursor(utf8.RuneCountInString(val))
+			a.resizeInput()
+			a.updateCmp()
+		}
+		return
+	}
 	if e.ins != "" {
 		val := e.ins
 		a.input.SetValue(val)
@@ -184,7 +277,7 @@ func (a *App) cmpAccept() {
 }
 
 // cmpSelectedExact reports whether the input already equals the selected
-// command (then enter should send instead of completing).
+// candidate (then enter should send instead of completing).
 func (a *App) cmpSelectedExact() bool {
 	if !a.cmp.on || len(a.cmp.list) == 0 {
 		return true
@@ -193,6 +286,9 @@ func (a *App) cmpSelectedExact() bool {
 	in := strings.ToLower(strings.TrimSpace(a.input.Value()))
 	if strings.EqualFold(in, name) {
 		return true // argument already typed — enter sends
+	}
+	if a.cmp.at {
+		return strings.EqualFold(lastToken(a.input.Value()), name)
 	}
 	if i := strings.IndexByte(name, ' '); i > 0 {
 		name = name[:i]

@@ -26,6 +26,8 @@ make build      # -> bin/axol
 ```sh
 axol doctor     # checks config, model endpoints, SearXNG
 axol            # opens the TUI in the current directory
+axol .          # same thing, explicit
+axol ~/code/thing   # work on another project
 ```
 
 First run writes a starter config to `~/.axolcode/config.yaml`. Point a
@@ -86,7 +88,12 @@ search:
 - **Comfy transcript** — answers are rendered as rich markdown (headings,
   code blocks, tables); tool call previews stay as one-line summaries and
   **ctrl+o** expands/collapses their output; `/new` starts a fresh session
-  while the old one stays resumable.
+  while the old one stays resumable — and `/resume` restores the transcript
+  on screen exactly as you left it.
+- **@-references** — `@README.md` or `@src/util/` in any message attaches
+  that file (or a directory listing) to what the model sees, as a bounded
+  excerpt it can read further with its own tools; tab completes paths, and
+  it works the same on SSH projects.
 
 ## Commands & keys
 
@@ -94,6 +101,7 @@ search:
 |---|---|
 | `enter` | send · `esc` interrupt current turn / clear input · `ctrl+c` quit |
 | `pgup` / `f` | scroll transcript history |
+| `@path` | attach a file or folder to your message — tab completes paths |
 | `ctrl+t` / `ctrl+o` | show/hide thinking blocks · show/hide tool output |
 | `y` / `n` / `a` | answer permission prompts (`a` = always allow suggested rule) |
 | `/model [ref]` · `/mode [m]` | switch model / permission mode |

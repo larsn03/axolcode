@@ -24,7 +24,7 @@ import (
 )
 
 // Version is set via ldflags at build time.
-var Version = "0.11.0-dev"
+var Version = "0.12.0-dev"
 
 // Messages exchanged with the agent goroutine.
 type (
@@ -815,7 +815,9 @@ func (a *App) commitStream() {
 func (a *App) startTurn(text string) {
 	a.addSection(StylePrompt.Render("❯ ") + StyleUser.Render(truncateLines(text, 20)))
 	a.startAgent(func(ctx context.Context, onEvent func(agentcore.Event)) error {
-		return a.sess.Run(ctx, text, onEvent)
+		// @-mentions expand into bounded file excerpts for the model; the
+		// transcript above keeps the raw text the user typed.
+		return a.sess.Run(ctx, a.expandAt(text), onEvent)
 	}, text != "")
 }
 

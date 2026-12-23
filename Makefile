@@ -1,6 +1,6 @@
 # AxolCode — build helpers
 BINARY := axol
-VERSION ?= 0.11.0
+VERSION ?= 0.12.0
 COMMIT  := $(shell git rev-parse --short HEAD 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X main.version=$(VERSION) -X github.com/larsn03/axolcode/internal/tui.Version=$(VERSION) -X main.commit=$(COMMIT)
 
