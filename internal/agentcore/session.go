@@ -24,12 +24,13 @@ import (
 
 // Event is one update during an agent turn.
 type Event struct {
-	Kind    EventKind
-	Text    string
-	Name    string // tool name for tool events
-	Preview string // human readable tool action
-	Call    *provider.ToolCall
-	Result  *tool.Result
+	Kind     EventKind
+	Text     string
+	Thinking string // full reasoning trace on EvAssistantEnd
+	Name     string // tool name for tool events
+	Preview  string // human readable tool action
+	Call     *provider.ToolCall
+	Result   *tool.Result
 
 	Req       *PermissionRequest
 	Reply     chan PermissionReply // for Req or Question
@@ -42,6 +43,7 @@ type EventKind string
 
 const (
 	EvDelta        EventKind = "delta"     // streaming text chunk
+	EvThinking     EventKind = "thinking"  // streaming reasoning-trace chunk
 	EvAssistantEnd EventKind = "assistant" // full assistant text ready
 	EvToolStart    EventKind = "tool_start"
 	EvToolEnd      EventKind = "tool_end"
@@ -348,6 +350,7 @@ func (s *Session) requestOptions(spec *config.ModelSpec) provider.Options {
 	o := provider.Options{}
 	if spec != nil {
 		o.MaxTokens = spec.MaxOutput
+		o.Reasoning = spec.ReasoningEffort
 	}
 	return o
 }

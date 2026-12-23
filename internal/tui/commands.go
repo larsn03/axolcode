@@ -32,6 +32,7 @@ var slashCmds = []cmdEntry{
 	{"/mcp", "MCP server status", ""},
 	{"/todos", "current todo list", ""},
 	{"/clear", "fresh transcript (same session)", ""},
+	{"/new", "start a brand-new session", ""},
 	{"/version", "build info", ""},
 	{"/exit", "quit (or ctrl+c)", ""},
 }
@@ -72,6 +73,8 @@ func (a *App) handleCommand(text string) (bool, tea.Cmd) {
 	case "/clear":
 		a.sections = nil
 		a.addSection(Splash(a.cfg, a.w))
+	case "/new":
+		a.cmdNew()
 	case "/version":
 		a.addSection(StyleInfo.Render(fmt.Sprintf("AxolCode %s · linux/amd64", Version)))
 	case "/model":
@@ -122,11 +125,13 @@ const helpText = `Commands
   /mcp                MCP server status
   /todos              current todo list
   /clear              fresh transcript (same session)
+  /new                brand-new session (keeps the old one for /resume)
   /exit               quit (or ctrl+c)
 
 Keys
   enter send · tab complete commands · ↑↓ pick candidate · esc interrupt/clear
   ctrl+p cycle model · shift+tab cycle permission mode
+  ctrl+t toggle thinking blocks · ctrl+o toggle tool output
   ctrl+c quit · mouse wheel / pgup / f scroll history
   y/n/a on permission prompts (a = always-allow the suggested rule)`
 
@@ -230,6 +235,37 @@ func (a *App) cmdMode(rest string) {
 	}
 	a.sess.SetMode(rest)
 	a.addSection(StyleInfo.Render("mode → " + rest))
+}
+
+// cmdNew swaps in a brand-new session on the same backend; the previous
+// transcript stays on disk and is reachable via /resume.
+func (a *App) cmdNew() {
+	if a.busy {
+		a.setStatus("still working — esc first, then /new")
+		return
+	}
+	old := a.sess
+	ns, err := NewSessionOn(a.cfg, old.Be)
+	if err != nil {
+		a.setStatus("new session: " + err.Error())
+		return
+	}
+	old.Finish()
+	a.sess = ns
+	a.attachMCP(ns)
+	a.bind(ns)
+	a.sections, a.stream, a.streamThink = nil, "", ""
+	a.status, a.usageLine = "", ""
+	a.pinned = true
+	a.addSection(Splash(a.cfg, a.w))
+	if ns.Be.Remote() {
+		a.addSection(StyleInfo.Render("remote session · " + ns.Be.Host()))
+	}
+	a.addSection(StyleInfo.Render("⑂ new session " + ns.ID + " — the old transcript stays available via /resume"))
+	if len(ns.MCPServers) > 0 {
+		a.addSection(StyleFaint.Render("mcp on demand: " + strings.Join(ns.MCPServers, ", ") + " — the agent connects what a task needs"))
+	}
+	a.refresh()
 }
 
 func (a *App) cmdContext() {

@@ -34,6 +34,15 @@ func NewSession(cfg *config.Config, dir string) (*agentcore.Session, error) {
 	return openSession(cfg, be, p, spec, session.NewID())
 }
 
+// NewSessionOn builds a fresh transcript on an existing backend (/new).
+func NewSessionOn(cfg *config.Config, be backend.Backend) (*agentcore.Session, error) {
+	p, spec, err := cfg.LookupModel(cfg.Model)
+	if err != nil {
+		return nil, err
+	}
+	return openSession(cfg, be, p, spec, session.NewID())
+}
+
 // NewSSHSession builds a session that acts on a remote project over SSH.
 // target is "alias|user@host"; project is the remote directory ("" → home).
 func NewSSHSession(cfg *config.Config, target, project string) (*agentcore.Session, error) {

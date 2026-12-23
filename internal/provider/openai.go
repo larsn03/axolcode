@@ -69,12 +69,27 @@ type oaTool struct {
 }
 
 type oaRequest struct {
-	Model         string         `json:"model"`
-	Messages      []oaMsg        `json:"messages"`
-	Tools         []oaTool       `json:"tools,omitempty"`
-	Stream        bool           `json:"stream"`
-	StreamOptions map[string]any `json:"stream_options,omitempty"`
-	MaxTokens     int            `json:"max_tokens,omitempty"`
+	Model              string         `json:"model"`
+	Messages           []oaMsg        `json:"messages"`
+	Tools              []oaTool       `json:"tools,omitempty"`
+	Stream             bool           `json:"stream"`
+	StreamOptions      map[string]any `json:"stream_options,omitempty"`
+	MaxTokens          int            `json:"max_tokens,omitempty"`
+	ReasoningEffort    string         `json:"reasoning_effort,omitempty"`
+	ChatTemplateKwargs map[string]any `json:"chat_template_kwargs,omitempty"`
+}
+
+// applyReasoning maps the configured effort to request fields. "none" uses
+// llama.cpp's chat_template_kwargs (what local runtimes honour); named
+// efforts go through the standard reasoning_effort parameter.
+func applyReasoning(body *oaRequest, opts Options) {
+	switch strings.ToLower(strings.TrimSpace(opts.Reasoning)) {
+	case "":
+	case "none", "off", "false":
+		body.ChatTemplateKwargs = map[string]any{"thinking": false, "reasoning": false}
+	default:
+		body.ReasoningEffort = strings.ToLower(strings.TrimSpace(opts.Reasoning))
+	}
 }
 
 // ---------- response shapes ----------
@@ -86,8 +101,9 @@ type oaChunk struct {
 	} `json:"usage"`
 	Choices []struct {
 		Delta struct {
-			Content   json.RawMessage `json:"content"`
-			ToolCalls []struct {
+			Content          json.RawMessage `json:"content"`
+			ReasoningContent json.RawMessage `json:"reasoning_content"`
+			ToolCalls        []struct {
 				Index    int    `json:"index"`
 				ID       string `json:"id"`
 				Function struct {
@@ -188,6 +204,7 @@ func (o *openai) Stream(ctx context.Context, system string, msgs []Msg, tools []
 		StreamOptions: map[string]any{"include_usage": true},
 		MaxTokens:     opts.MaxTokens,
 	}
+	applyReasoning(&body, opts)
 	resp, err := doStream(cctx, o.endpoint(), o.headers(), body)
 	if err != nil {
 		cancel()
@@ -225,6 +242,9 @@ func (o *openai) Stream(ctx context.Context, system string, msgs []Msg, tools []
 			for _, ch := range c.Choices {
 				if t := deltaText(ch.Delta.Content); t != "" {
 					send(cctx, events, Event{Type: EvtDelta, Text: t})
+				}
+				if t := deltaText(ch.Delta.ReasoningContent); t != "" {
+					send(cctx, events, Event{Type: EvtThinking, Text: t})
 				}
 				for _, tc := range ch.Delta.ToolCalls {
 					for len(pending) <= tc.Index {
@@ -288,6 +308,7 @@ func (o *openai) Complete(ctx context.Context, system, prompt string, opts Optio
 		Messages:  o.buildMessages(system, []Msg{{Role: RoleUser, Text: prompt}}),
 		MaxTokens: opts.MaxTokens,
 	}
+	applyReasoning(&body, opts)
 	data, err := doJSON(cctx, "POST", o.endpoint(), o.headers(), body)
 	if err != nil {
 		return "", err

@@ -25,11 +25,12 @@ type ToolCall struct {
 // Msg is one conversation entry. Assistant messages may carry Text and/or
 // Calls; tool results use Role with CallID set.
 type Msg struct {
-	Role    Role       `json:"role"`
-	Text    string     `json:"text,omitempty"`
-	Calls   []ToolCall `json:"calls,omitempty"`
-	CallID  string     `json:"call_id,omitempty"`
-	IsError bool       `json:"is_error,omitempty"`
+	Role     Role       `json:"role"`
+	Text     string     `json:"text,omitempty"`
+	Thinking string     `json:"thinking,omitempty"` // model reasoning trace, not sent back to APIs
+	Calls    []ToolCall `json:"calls,omitempty"`
+	CallID   string     `json:"call_id,omitempty"`
+	IsError  bool       `json:"is_error,omitempty"`
 }
 
 // Usage reports token counts for one model exchange.
@@ -50,6 +51,7 @@ type EventType int
 
 const (
 	EvtDelta    EventType = iota // assistant text delta
+	EvtThinking                  // reasoning/thinking trace delta
 	EvtToolCall                  // complete tool call (args finalized)
 	EvtUsage                     // token usage for the exchange
 	EvtDone                      // stream finished normally
@@ -69,6 +71,9 @@ type Event struct {
 type Options struct {
 	Model     string
 	MaxTokens int
+	// Reasoning is the per-model effort: "", "none", "minimal", "low",
+	// "medium", "high". Empty means "the model decides".
+	Reasoning string
 }
 
 // Provider streams one assistant turn.

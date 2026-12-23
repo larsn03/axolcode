@@ -47,6 +47,25 @@ type ModelSpec struct {
 	ID        string `yaml:"id"`
 	Context   int    `yaml:"context"`
 	MaxOutput int    `yaml:"max_output"`
+	// Inputs declares accepted modalities, e.g. [text, images]. Models
+	// without images never receive image parts.
+	Inputs []string `yaml:"inputs,omitempty"`
+	// ReasoningEffort: none|minimal|low|medium|high — sent as
+	// reasoning_effort (OpenAI-style) or a thinking budget (Anthropic).
+	ReasoningEffort string `yaml:"reasoning_effort,omitempty"`
+}
+
+// SupportsImages reports whether the model accepts image inputs.
+func (m *ModelSpec) SupportsImages() bool {
+	if m == nil {
+		return false
+	}
+	for _, in := range m.Inputs {
+		if strings.EqualFold(strings.TrimSpace(in), "images") || strings.EqualFold(strings.TrimSpace(in), "image") {
+			return true
+		}
+	}
+	return false
 }
 
 type AgentCfg struct {
@@ -113,6 +132,10 @@ type UICfg struct {
 	Theme          string `yaml:"theme"`
 	ShowTokenMeter bool   `yaml:"show_token_meter"`
 	Mouse          bool   `yaml:"mouse"`
+	// CollapseThinking / CollapseTools hide reasoning traces and tool
+	// output by default; ctrl+t / ctrl+o toggle them at runtime.
+	CollapseThinking bool `yaml:"collapse_thinking"`
+	CollapseTools    bool `yaml:"collapse_tools"`
 }
 
 type SSHCfg struct {
@@ -184,6 +207,10 @@ providers:
     api_key: unused
     models:
       - { id: qwen3-coder:30b, context: 131072, max_output: 16384 }
+      # optional per-model knobs:
+      # reasoning_effort: none|minimal|low|medium|high (thinking control)
+      # inputs: [text, images] (declared modalities; default is text only)
+      # - { id: some-vl-model, context: 131072, inputs: [text, images], reasoning_effort: low }
   # llama:
   #   type: anthropic
   #   base_url: http://localhost:8080
@@ -240,6 +267,8 @@ ui:
   theme: axolotl        # axolotl | dark | light
   show_token_meter: true
   mouse: false
+  collapse_thinking: false  # hide model reasoning traces by default (ctrl+t)
+  collapse_tools: false     # hide tool output bodies by default (ctrl+o)
 
 ssh:
   use_ssh_config: true

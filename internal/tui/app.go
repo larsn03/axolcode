@@ -24,7 +24,7 @@ import (
 )
 
 // Version is set via ldflags at build time.
-var Version = "0.10.0-dev"
+var Version = "0.11.0-dev"
 
 // Messages exchanged with the agent goroutine.
 type (
@@ -65,14 +65,15 @@ type App struct {
 	w, h  int
 	ready bool
 
-	sections  []string
-	stream    string
-	pinned    bool
-	busy      bool
-	busyStart time.Time
-	toolsRun  int
-	curTool   string
-	usageLine string
+	sections    []section
+	stream      string
+	streamThink string
+	pinned      bool
+	busy        bool
+	busyStart   time.Time
+	toolsRun    int
+	curTool     string
+	usageLine   string
 
 	perm     *permState
 	question *questionState
@@ -81,6 +82,21 @@ type App struct {
 
 	status   string
 	quitting bool
+
+	showThinking bool // ctrl+t: render/hide reasoning traces
+	showTools    bool // ctrl+o: render/hide tool output bodies
+}
+
+// section is one transcript block. kind "md" renders raw markdown plus an
+// optional thinking trace; "tool" keeps its head (⚡/✓ lines) always visible
+// and its body behind the ctrl+o toggle.
+type section struct {
+	kind  string
+	head  string
+	body  string
+	raw   string
+	think string
+	open  bool // tool section still running
 }
 
 // New builds the application.
@@ -96,7 +112,8 @@ func New(cfg *config.Config, sess *agentcore.Session, mcpMgr *mcp.Manager) *App 
 
 	sp := spinner.New(spinner.WithSpinner(spinner.Dot), spinner.WithStyle(lipgloss.NewStyle().Foreground(amber)))
 
-	a := &App{cfg: cfg, sess: sess, mcpMgr: mcpMgr, viewport: vp, input: ta, spin: sp, pinned: true}
+	a := &App{cfg: cfg, sess: sess, mcpMgr: mcpMgr, viewport: vp, input: ta, spin: sp, pinned: true,
+		showThinking: !cfg.UI.CollapseThinking, showTools: !cfg.UI.CollapseTools}
 	a.attachMCP(sess)
 	a.input.Blur()
 	ta.KeyMap.Paste.SetEnabled(false)
@@ -196,6 +213,11 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		a.w, a.h = msg.Width, msg.Height
+		for i := range a.sections { // re-render markdown at the new width
+			if a.sections[i].kind == "md" {
+				a.sections[i].head = ""
+			}
+		}
 		a.ready = true
 		a.resize()
 		a.refresh()
@@ -361,6 +383,14 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return a, nil
 		case "ctrl+p":
 			a.cycleModel()
+			return a, nil
+		case "ctrl+t":
+			a.showThinking = !a.showThinking
+			a.setStatus("thinking blocks " + boolWord(a.showThinking))
+			return a, nil
+		case "ctrl+o":
+			a.showTools = !a.showTools
+			a.setStatus("tool output " + boolWord(a.showTools))
 			return a, nil
 		case "pgup":
 			a.pinned = false
@@ -617,6 +647,8 @@ func (a *App) shortcutsLine() string {
 			kcol("enter") + StyleFaint.Render(" send"),
 			kpink("ctrl+p") + StyleFaint.Render(" model"),
 			kpink("shift+tab") + StyleFaint.Render(" mode"),
+			kcol("ctrl+t") + StyleFaint.Render(" think"),
+			kcol("ctrl+o") + StyleFaint.Render(" tools"),
 			kcol("pgup/f") + StyleFaint.Render(" scroll history"),
 			kcol("esc") + StyleFaint.Render(" clear"),
 			kcol("ctrl+c") + StyleFaint.Render(" quit")}
@@ -624,7 +656,7 @@ func (a *App) shortcutsLine() string {
 	line := strings.Join(toks, sep)
 	if a.w > 0 && lipgloss.Width(line) > a.w-2 {
 		// narrow terminal: shed the least essential hints, then hard-truncate
-		for _, drop := range []string{"scroll history", "complete", "remember rule", "model", "mode", "interrupts too", "pick", "clear"} {
+		for _, drop := range []string{"scroll history", "complete", "remember rule", "model", "mode", "tools", "think", "interrupts too", "pick", "clear"} {
 			if lipgloss.Width(strings.Join(toks, sep)) <= a.w-2 {
 				break
 			}
@@ -694,6 +726,10 @@ func (a *App) questionView() string {
 // ---- content management ----
 
 func (a *App) addSection(s string) {
+	a.addSec(section{head: s})
+}
+
+func (a *App) addSec(s section) {
 	a.sections = append(a.sections, s)
 	if len(a.sections) > 400 {
 		a.sections = a.sections[len(a.sections)-300:]
@@ -707,10 +743,46 @@ func (a *App) setStatus(s string) {
 }
 
 // refresh rebuilds viewport content from sections plus the live stream.
+// Thinking blocks obey ctrl+t, tool bodies obey ctrl+o; assistant text is
+// rendered as markdown both live and after completion.
 func (a *App) refresh() {
-	content := strings.Join(a.sections, "\n\n")
+	var sb strings.Builder
+	for i, s := range a.sections {
+		if i > 0 {
+			sb.WriteString("\n\n")
+		}
+		switch s.kind {
+		case "md":
+			if s.think != "" && a.showThinking {
+				sb.WriteString(styleThinkBlock(s.think) + "\n\n")
+			}
+			if s.head == "" { // render markdown once, cache in head
+				a.sections[i].head = renderMarkdown(s.raw, a.w)
+			}
+			sb.WriteString(a.sections[i].head)
+		case "tool":
+			sb.WriteString(s.head)
+			if s.body != "" && a.showTools {
+				sb.WriteString("\n" + s.body)
+			}
+		case "think":
+			if a.showThinking {
+				sb.WriteString(s.head)
+			}
+		default:
+			sb.WriteString(s.head)
+		}
+	}
+	content := sb.String()
+	var live string
+	if a.streamThink != "" && a.showThinking {
+		live += styleThinkBlock(a.streamThink) + "\n\n"
+	}
 	if a.stream != "" {
-		content += "\n\n" + StylePrompt.Render("… ") + styleStream(a.stream)
+		live += StylePrompt.Render("… ") + styleStream(a.stream, a.w)
+	}
+	if live != "" {
+		content += "\n\n" + live
 	}
 	a.viewport.SetContent(wrapToWidth(content, a.w))
 	if a.pinned {
@@ -734,12 +806,8 @@ func wrapToWidth(s string, w int) string {
 }
 
 func (a *App) commitStream() {
-	if a.stream == "" {
-		return
-	}
-	// keep raw stream for tool-call continuation; the full assistant text is
-	// re-rendered via glamour on EvAssistantEnd.
 	a.stream = ""
+	a.streamThink = ""
 }
 
 // ---- turn lifecycle ----
@@ -773,17 +841,28 @@ func (a *App) handleEvent(ev agentcore.Event) {
 	case agentcore.EvDelta:
 		a.stream += ev.Text
 		a.refresh()
+	case agentcore.EvThinking:
+		a.streamThink += ev.Text
+		a.refresh()
 	case agentcore.EvAssistantEnd:
 		a.commitStream()
-		a.addSection(renderMarkdown(ev.Text, a.w))
+		a.addSec(section{kind: "md", raw: ev.Text, think: ev.Thinking})
 	case agentcore.EvToolStart:
 		a.toolsRun++
 		a.curTool = ev.Name
-		a.addSection(fmt.Sprintf("%s %s %s",
-			StylePrompt.Render("⚡"), StyleToolName.Render(ev.Name), StyleDim.Render(truncate(ev.Preview, a.w-lipgloss.Width(ev.Name)-8))))
+		a.addSec(section{kind: "tool", open: true, head: fmt.Sprintf("%s %s %s",
+			StylePrompt.Render("⚡"), StyleToolName.Render(ev.Name), StyleDim.Render(truncate(ev.Preview, a.w-lipgloss.Width(ev.Name)-8)))})
 		a.refresh()
 	case agentcore.EvToolEnd:
-		a.addSection(renderToolResult(ev.Name, ev.Result))
+		head, body := renderToolOutcome(ev.Name, ev.Result)
+		if i := lastOpenTool(a.sections); i >= 0 {
+			a.sections[i].head += "\n" + head
+			a.sections[i].body = body
+			a.sections[i].open = false
+			a.refresh()
+		} else {
+			a.addSec(section{kind: "tool", head: head, body: body})
+		}
 	case agentcore.EvInfo:
 		a.addSection(StyleInfo.Render("ℹ " + ev.Text))
 	case agentcore.EvError:
@@ -819,7 +898,22 @@ func (a *App) mcpErrs() map[string]string {
 	return a.mcpMgr.Errors
 }
 
-func styleStream(s string) string { return s }
+func styleStream(s string, w int) string {
+	if out := renderMarkdown(s, w); out != "" {
+		return out
+	}
+	return s
+}
+
+// lastOpenTool returns the index of the newest still-running tool section.
+func lastOpenTool(secs []section) int {
+	for i := len(secs) - 1; i >= 0; i-- {
+		if secs[i].kind == "tool" && secs[i].open {
+			return i
+		}
+	}
+	return -1
+}
 
 func truncate(s string, n int) string {
 	r := []rune(s)

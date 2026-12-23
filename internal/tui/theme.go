@@ -22,6 +22,8 @@ var (
 	StylePrompt    = lipgloss.NewStyle().Foreground(pink).Bold(true)
 	axolBody       = lipgloss.NewStyle().Foreground(violetDim)
 	axolFin        = lipgloss.NewStyle().Foreground(violet).Bold(true)
+	thinkHead      = lipgloss.NewStyle().Foreground(violet).Bold(true).Italic(true)
+	thinkStyle     = lipgloss.NewStyle().Foreground(violetDim).Italic(true)
 	StyleUser      = lipgloss.NewStyle().Foreground(fg)
 	StyleInfo      = lipgloss.NewStyle().Foreground(teal)
 	StyleWarn      = lipgloss.NewStyle().Foreground(amber)

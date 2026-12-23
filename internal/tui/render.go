@@ -31,11 +31,16 @@ func renderMarkdown(s string, width int) string {
 	return strings.TrimSpace(out)
 }
 
-// renderToolResult shows a tool outcome compactly: one-line for short
-// results, head+tail with a count for long output.
-func renderToolResult(name string, res *tool.Result) string {
+// renderToolOutcome splits a tool result into the always-visible status line
+// and the collapsible output body (ctrl+o).
+func renderToolOutcome(name string, res *tool.Result) (head, body string) {
 	if res == nil {
-		return ""
+		return "", ""
+	}
+	if res.IsError {
+		head = StyleErr.Render("  ✗ " + name)
+	} else {
+		head = StyleToolOK.Render("  ✓ " + name)
 	}
 	out := strings.TrimRight(res.Data, "\n")
 	if out == "" {
@@ -46,20 +51,34 @@ func renderToolResult(name string, res *tool.Result) string {
 	for _, l := range lines {
 		quoted = append(quoted, "  "+l)
 	}
-	body := strings.Join(quoted, "\n")
-	head := ""
-	switch {
-	case res.IsError:
-		head = StyleErr.Render("  ✗ " + name)
-	default:
-		head = StyleToolOK.Render("  ✓ " + name)
-	}
+	body = strings.Join(quoted, "\n")
 	if len(lines) > 14 {
 		body = strings.Join(append([]string{"  "}, quoted[:10]...), "\n") +
 			"\n" + StyleFaint.Render(fmt.Sprintf("  … %d more lines", len(lines)-14)) +
 			"\n" + strings.Join(quoted[len(quoted)-4:], "\n")
 	}
-	return head + "\n" + body
+	return head, body
+}
+
+// styleThinkBlock renders a reasoning trace in a visually distinct voice:
+// italic violet, prefixed so it cannot be confused with answer text.
+func styleThinkBlock(s string) string {
+	s = strings.TrimRight(s, "\n")
+	if s == "" {
+		return ""
+	}
+	lines := strings.Split(s, "\n")
+	for i, l := range lines {
+		lines[i] = thinkStyle.Render("  │ " + l)
+	}
+	return thinkHead.Render("  ◦ thinking") + "\n" + strings.Join(lines, "\n")
+}
+
+func boolWord(b bool) string {
+	if b {
+		return "shown"
+	}
+	return "hidden"
 }
 
 var _ = context.Background

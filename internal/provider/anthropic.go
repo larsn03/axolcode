@@ -68,12 +68,38 @@ type anTool struct {
 }
 
 type anRequest struct {
-	Model     string   `json:"model"`
-	System    string   `json:"system,omitempty"`
-	Messages  []anMsg  `json:"messages"`
-	Tools     []anTool `json:"tools,omitempty"`
-	Stream    bool     `json:"stream"`
-	MaxTokens int      `json:"max_tokens"`
+	Model     string      `json:"model"`
+	System    string      `json:"system,omitempty"`
+	Messages  []anMsg     `json:"messages"`
+	Tools     []anTool    `json:"tools,omitempty"`
+	Stream    bool        `json:"stream"`
+	MaxTokens int         `json:"max_tokens"`
+	Thinking  *anThinking `json:"thinking,omitempty"`
+}
+
+type anThinking struct {
+	Type         string `json:"type"` // always "enabled"
+	BudgetTokens int    `json:"budget_tokens"`
+}
+
+// applyThinking maps effort words to Anthropic's extended-thinking budget.
+// budget_tokens must stay below max_tokens.
+func applyThinking(body *anRequest, opts Options) {
+	var budget int
+	switch strings.ToLower(strings.TrimSpace(opts.Reasoning)) {
+	case "", "none", "off", "false":
+		return
+	case "minimal", "low":
+		budget = 2048
+	case "medium":
+		budget = 8192
+	default: // high
+		budget = 16384
+	}
+	if budget >= body.MaxTokens {
+		budget = max(1024, body.MaxTokens-1024)
+	}
+	body.Thinking = &anThinking{Type: "enabled", BudgetTokens: budget}
 }
 
 func toolResultContent(m Msg) []anBlock {
@@ -156,6 +182,7 @@ type anStreamEvent struct {
 		StopReason  string `json:"stop_reason"`
 		PartialJSON string `json:"partial_json"`
 		Text        string `json:"text"`
+		Thinking    string `json:"thinking"`
 	} `json:"delta"`
 	ContentBlock *struct {
 		Type string `json:"type"`
@@ -184,6 +211,7 @@ func (a *anthropic) Stream(ctx context.Context, system string, msgs []Msg, tools
 		Stream:    true,
 		MaxTokens: orDefault(opts.MaxTokens, 8192),
 	}
+	applyThinking(&body, opts)
 	for _, t := range tools {
 		params := t.Params
 		if params == nil {
@@ -245,6 +273,8 @@ func (a *anthropic) Stream(ctx context.Context, system string, msgs []Msg, tools
 				switch ev.Delta.Type {
 				case "text_delta":
 					send(cctx, events, Event{Type: EvtDelta, Text: ev.Delta.Text})
+				case "thinking_delta":
+					send(cctx, events, Event{Type: EvtThinking, Text: ev.Delta.Thinking})
 				case "input_json_delta":
 					if n := len(blocks); n > 0 {
 						blocks[n-1].args.WriteString(ev.Delta.PartialJSON)
@@ -293,6 +323,7 @@ func (a *anthropic) Complete(ctx context.Context, system, prompt string, opts Op
 		Messages:  a.build([]Msg{{Role: RoleUser, Text: prompt}}),
 		MaxTokens: orDefault(opts.MaxTokens, 4096),
 	}
+	applyThinking(&body, opts)
 	data, err := doJSON(cctx, "POST", a.endpoint(), a.headers(), body)
 	if err != nil {
 		return "", err

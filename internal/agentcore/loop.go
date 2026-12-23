@@ -57,9 +57,10 @@ func (s *Session) loop(ctx context.Context, onEvent func(Event)) error {
 		s.mu.Unlock()
 
 		var (
-			text  strings.Builder
-			calls []provider.ToolCall
-			usage provider.Usage
+			text     strings.Builder
+			thinking strings.Builder
+			calls    []provider.ToolCall
+			usage    provider.Usage
 		)
 		ch, err := prov.Stream(ctx, system, msgs, schemas, opts)
 		if err != nil {
@@ -72,6 +73,9 @@ func (s *Session) loop(ctx context.Context, onEvent func(Event)) error {
 			case provider.EvtDelta:
 				text.WriteString(ev.Text)
 				onEvent(Event{Kind: EvDelta, Text: ev.Text})
+			case provider.EvtThinking:
+				thinking.WriteString(ev.Text)
+				onEvent(Event{Kind: EvThinking, Text: ev.Text})
 			case provider.EvtToolCall:
 				calls = append(calls, ev.Call)
 			case provider.EvtUsage:
@@ -88,8 +92,8 @@ func (s *Session) loop(ctx context.Context, onEvent func(Event)) error {
 			return streamErr
 		}
 
-		assistant := provider.Msg{Role: provider.RoleAssistant, Text: text.String(), Calls: calls}
-		if assistant.Text != "" || len(assistant.Calls) > 0 {
+		assistant := provider.Msg{Role: provider.RoleAssistant, Text: text.String(), Thinking: thinking.String(), Calls: calls}
+		if assistant.Text != "" || len(assistant.Calls) > 0 || assistant.Thinking != "" {
 			s.appendMsg(assistant)
 		}
 		if usage.Prompt > 0 || usage.Completion > 0 {
@@ -100,8 +104,8 @@ func (s *Session) loop(ctx context.Context, onEvent func(Event)) error {
 		} else {
 			s.updateEstimate()
 		}
-		if assistant.Text != "" {
-			onEvent(Event{Kind: EvAssistantEnd, Text: assistant.Text})
+		if assistant.Text != "" || assistant.Thinking != "" {
+			onEvent(Event{Kind: EvAssistantEnd, Text: assistant.Text, Thinking: assistant.Thinking})
 		}
 
 		if len(assistant.Calls) == 0 {

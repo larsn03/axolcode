@@ -43,6 +43,8 @@ providers:
       - id: qwen3-coder:30b
         context: 32768
         max_output: 8192
+        # reasoning_effort: high        # none|minimal|low|medium|high
+        # inputs: [text, images]        # declared modalities (default: text)
 
 search:
   provider: searxng
@@ -77,6 +79,14 @@ search:
   `~/.axolcode/AGENTS.md` plus per-project). Edit it, AxolCode reads it.
 - **Context care** — live context meter in the header, `/context` breakdown,
   and automatic compaction before you hit the window limit.
+- **Thinking, your way** — models that reason (OpenAI-style
+  `reasoning_content` or Anthropic thinking blocks) get their trace rendered
+  as a distinct italic violet block with a per-model `reasoning_effort`
+  setting; **ctrl+t** hides/shows all thinking blocks.
+- **Comfy transcript** — answers are rendered as rich markdown (headings,
+  code blocks, tables); tool call previews stay as one-line summaries and
+  **ctrl+o** expands/collapses their output; `/new` starts a fresh session
+  while the old one stays resumable.
 
 ## Commands & keys
 
@@ -84,9 +94,10 @@ search:
 |---|---|
 | `enter` | send · `esc` interrupt current turn / clear input · `ctrl+c` quit |
 | `pgup` / `f` | scroll transcript history |
+| `ctrl+t` / `ctrl+o` | show/hide thinking blocks · show/hide tool output |
 | `y` / `n` / `a` | answer permission prompts (`a` = always allow suggested rule) |
 | `/model [ref]` · `/mode [m]` | switch model / permission mode |
-| `/resume` · `/compact` · `/context` | session management |
+| `/resume` · `/new` · `/compact` · `/context` | session management |
 | `/skill:<name>` · `/skills` | use skill bundles |
 | `/mcp` · `/todos` · `/help` | status and help |
 
