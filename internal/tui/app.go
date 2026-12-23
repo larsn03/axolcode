@@ -20,7 +20,7 @@ import (
 )
 
 // Version is set via ldflags at build time.
-var Version = "0.3.0-dev"
+var Version = "0.4.0-dev"
 
 // Messages exchanged with the agent goroutine.
 type (
@@ -307,6 +307,12 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			a.startTurn(text)
 			a.closeCmp()
 			return a, nil
+		case "shift+tab":
+			a.cycleMode()
+			return a, nil
+		case "ctrl+p":
+			a.cycleModel()
+			return a, nil
 		case "pgup":
 			a.pinned = false
 			a.viewport.LineUp(20)
@@ -376,12 +382,13 @@ func (a *App) View() string {
 	case a.question != nil:
 		sb.WriteString(a.questionView())
 	default:
+		if a.cmp.on {
+			sb.WriteString(a.cmpView())
+			sb.WriteString("\n")
+		}
 		sb.WriteString(a.statusLine())
 		sb.WriteString("\n")
 		sb.WriteString(a.inputView())
-		if a.cmp.on {
-			sb.WriteString(a.cmpView())
-		}
 	}
 	sb.WriteString("\n" + a.footer())
 	return sb.String()

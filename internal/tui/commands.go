@@ -115,6 +115,7 @@ const helpText = `Commands
 
 Keys
   enter send · tab complete commands · ↑↓ pick candidate · esc interrupt/clear
+  ctrl+p cycle model · shift+tab cycle permission mode
   ctrl+c quit · pgup/f scroll history
   y/n/a on permission prompts (a = always-allow the suggested rule)`
 
@@ -134,13 +135,63 @@ func (a *App) cmdModel(rest string) {
 		a.addSection(sb.String())
 		return
 	}
-	p, spec, err := a.cfg.LookupModel(rest)
+	if msg := a.applyModel(rest); msg != "" {
+		a.addSection(msg)
+	}
+}
+
+// applyModel switches the live session to ref; returns a rendered status line.
+func (a *App) applyModel(ref string) string {
+	p, spec, err := a.cfg.LookupModel(ref)
 	if err != nil {
-		a.addSection(StyleErr.Render(err.Error()))
-		return
+		return StyleErr.Render(err.Error())
 	}
 	a.sess.SetModel(agentcore.NewProvider(p), p.Name, spec.ID, spec)
-	a.addSection(StyleInfo.Render("model → " + a.sess.ModelRef()))
+	return StyleInfo.Render("model → " + a.sess.ModelRef())
+}
+
+// cycleModel switches to the next configured model (ctrl+p).
+func (a *App) cycleModel() {
+	if a.busy {
+		a.setStatus("still working — esc first, then ctrl+p")
+		return
+	}
+	refs := a.cfg.ModelRefs()
+	if len(refs) < 2 {
+		a.setStatus("only one model configured — add more in config.yaml")
+		return
+	}
+	cur := a.sess.ModelRef()
+	idx := 0
+	for i, r := range refs {
+		if r == cur {
+			idx = i
+			break
+		}
+	}
+	next := refs[(idx+1)%len(refs)]
+	a.applyModel(next)
+	a.setStatus("model → " + a.sess.ModelRef() + " · ctrl+p cycles")
+}
+
+// cycleMode rotates permission modes (shift+tab).
+func (a *App) cycleMode() {
+	if a.busy {
+		a.setStatus("still working — esc first, then shift+tab")
+		return
+	}
+	order := []string{"manual", "accept_edits", "plan", "yolo"}
+	cur := a.sess.Mode()
+	idx := 0
+	for i, m := range order {
+		if m == cur {
+			idx = i
+			break
+		}
+	}
+	next := order[(idx+1)%len(order)]
+	a.sess.SetMode(next)
+	a.setStatus("mode → " + next + " · shift+tab cycles")
 }
 
 func (a *App) cmdMode(rest string) {

@@ -134,16 +134,16 @@ func (a *App) cmpView() string {
 	if !a.cmp.on || len(a.cmp.list) == 0 {
 		return ""
 	}
-	var sb strings.Builder
+	var lines []string
 	for i := 0; i < a.cmpShown(); i++ {
 		e := a.cmp.list[i]
 		marker, nameSt := "  ", StyleDim
 		if i == a.cmp.sel {
 			marker, nameSt = "→ ", StyleUser
 		}
-		sb.WriteString("\n" + StylePrompt.Render(marker) + nameSt.Render(e.name) +
-			"  " + StyleFaint.Render(e.desc))
+		lines = append(lines, StylePrompt.Render(marker)+nameSt.Render(e.name)+
+			"  "+StyleFaint.Render(e.desc))
 	}
-	sb.WriteString("\n" + StyleFaint.Render(fmt.Sprintf("(%d/%d · tab complete · ↑↓ move)", a.cmp.sel+1, len(a.cmp.list))))
-	return sb.String()
+	lines = append(lines, StyleFaint.Render(fmt.Sprintf("(%d/%d · tab complete · ↑↓ move · enter accept)", a.cmp.sel+1, len(a.cmp.list))))
+	return strings.Join(lines, "\n")
 }
