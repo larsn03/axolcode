@@ -126,7 +126,7 @@ func (a *App) updateCmpAt(v, tok string) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	infos, err := a.sess.Be.ListDir(ctx, a.sess.Be.Abs(rel))
+	infos, err := a.sess.Be.ListDir(ctx, a.atAbs(rel))
 	if err != nil {
 		a.closeCmp()
 		return

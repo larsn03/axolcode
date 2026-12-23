@@ -1,11 +1,14 @@
 package agentcore
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
+	"github.com/larsn03/axolcode/internal/config"
 	"github.com/larsn03/axolcode/internal/skill"
 	"github.com/larsn03/axolcode/internal/tool"
 )
@@ -20,6 +23,7 @@ func (s *Session) system() string {
 # Working style
 - Take action rather than describing: read, search, run, edit, verify. After edits, run the project's build/tests when reasonable — claims need evidence.
 - Prefer dedicated tools (read_file, edit_file, write_file, glob, grep) over shelling out; use bash for anything else.
+- Playgrounds are free: for throwaway experiments, sample scripts, test renders and generated scratch files use /tmp (e.g. /tmp/axol-<topic>/), never clutter the user's project.
 - Batch independent tool calls in one message for speed.
 - Tasks needing 3+ steps: maintain the todo list first (exactly one in_progress).
 - Multi-step or destructive actions: say in one sentence what you are about to do before doing it.
@@ -36,7 +40,7 @@ For research questions: web_search first (the model's knowledge has a cutoff), w
 Persistent instructions live in AGENTS.md files, already loaded below. When the user states a durable preference or project fact ("always use tabs", "deploy with X"), offer to save it: append a bullet line to the project AGENTS.md with edit_file/write_file.
 `)
 
-	sb.WriteString(memoryBlock())
+	sb.WriteString(s.memoryBlock())
 
 	sb.WriteString(`
 # Skills
@@ -69,6 +73,8 @@ Skills are user-installed instruction bundles. The user activates them with /ski
 # Output
 Be concise. Results and facts first, filler last. Use short headings and bullets for anything longer. Code in fenced blocks. For terminal output you ran, summarize the decisive lines, not the whole dump.`)
 
+	sb.WriteString(s.appendSystemBlock())
+
 	out := sb.String()
 	s.mu.Lock()
 	s.lastSystem = out
@@ -76,17 +82,20 @@ Be concise. Results and facts first, filler last. Use short headings and bullets
 	return out
 }
 
-// memoryBlock concatenates the loaded memory files.
-func memoryBlock() string {
+// memoryBlock concatenates the loaded memory files. The global file lives
+// in the local state dir; the project file is read through the backend so
+// SSH projects get their own AGENTS.md.
+func (s *Session) memoryBlock() string {
 	var parts []string
-	home, err := os.UserHomeDir()
-	if err == nil {
-		if data, err := os.ReadFile(filepath.Join(home, ".axolcode", "AGENTS.md")); err == nil {
+	if home, err := config.Home(); err == nil {
+		if data, err := os.ReadFile(filepath.Join(home, "AGENTS.md")); err == nil {
 			parts = append(parts, "## Global memory (~/.axolcode/AGENTS.md)\n"+capMem(string(data)))
 		}
 	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
 	for _, name := range []string{"AGENTS.md", ".axolcode/AGENTS.md"} {
-		if data, err := os.ReadFile(name); err == nil {
+		if data, err := s.Be.ReadFile(ctx, s.Be.Abs(name)); err == nil && strings.TrimSpace(string(data)) != "" {
 			parts = append(parts, "## Project memory ("+name+")\n"+capMem(string(data)))
 			break
 		}
@@ -102,6 +111,34 @@ func capMem(s string) string {
 		return tool.Cap(s, 6000)
 	}
 	return strings.TrimSpace(s)
+}
+
+// appendSystemBlock appends the user's own system-prompt additions from
+// APPEND_SYSTEM.md — global (~/.axolcode/) and project (.axolcode/ or
+// project root). Read fresh every turn, like memory files.
+func (s *Session) appendSystemBlock() string {
+	var parts []string
+	if home, err := config.Home(); err == nil {
+		if data, err := os.ReadFile(filepath.Join(home, "APPEND_SYSTEM.md")); err == nil {
+			if t := strings.TrimSpace(string(data)); t != "" {
+				parts = append(parts, "## Global (~/.axolcode/APPEND_SYSTEM.md)\n"+capMem(t))
+			}
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	for _, name := range []string{".axolcode/APPEND_SYSTEM.md", "APPEND_SYSTEM.md"} {
+		if data, err := s.Be.ReadFile(ctx, s.Be.Abs(name)); err == nil {
+			if t := strings.TrimSpace(string(data)); t != "" {
+				parts = append(parts, "## Project ("+name+")\n"+capMem(t))
+				break
+			}
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return "\n\n# User prompt additions\nStraight from the user's APPEND_SYSTEM.md — standing instructions, follow them.\n" + strings.Join(parts, "\n\n") + "\n"
 }
 
 func skillsBlock(s *Session) string {

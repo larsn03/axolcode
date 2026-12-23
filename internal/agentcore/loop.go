@@ -16,10 +16,11 @@ import (
 // ErrInterrupted is returned when the user hits ESC.
 var ErrInterrupted = errors.New("interrupted")
 
-// Run appends the user message and drives the agent loop to completion.
-func (s *Session) Run(ctx context.Context, userText string, onEvent func(Event)) error {
-	if userText != "" {
-		s.appendMsg(provider.Msg{Role: provider.RoleUser, Text: userText})
+// Run appends the user message (optionally with inline images) and drives
+// the agent loop to completion.
+func (s *Session) Run(ctx context.Context, userText string, imgs []provider.Image, onEvent func(Event)) error {
+	if userText != "" || len(imgs) > 0 {
+		s.appendMsg(provider.Msg{Role: provider.RoleUser, Text: userText, Images: imgs})
 		s.setTitle(userText)
 	}
 	return s.loop(ctx, onEvent)
@@ -31,7 +32,20 @@ func (s *Session) Continue(ctx context.Context, onEvent func(Event)) error {
 	return s.loop(ctx, onEvent)
 }
 
-func (s *Session) loop(ctx context.Context, onEvent func(Event)) error {
+func (s *Session) loop(parent context.Context, onEvent func(Event)) error {
+	// make the turn cancellable: ESC → Session.Cancel closes the HTTP
+	// stream at once rather than after the model finished talking.
+	ctx, cancel := context.WithCancel(parent)
+	s.cancelMu.Lock()
+	s.cancel = cancel
+	s.cancelMu.Unlock()
+	defer func() {
+		cancel()
+		s.cancelMu.Lock()
+		s.cancel = nil
+		s.cancelMu.Unlock()
+	}()
+
 	maxTurns := s.Cfg.Agent.MaxTurnsPerTask
 	if maxTurns <= 0 {
 		maxTurns = 50

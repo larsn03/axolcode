@@ -24,7 +24,7 @@ import (
 )
 
 // Version is set via ldflags at build time.
-var Version = "0.12.0-dev"
+var Version = "0.13.0-dev"
 
 // Messages exchanged with the agent goroutine.
 type (
@@ -199,9 +199,11 @@ func (a *App) Init() tea.Cmd {
 
 func (a *App) focusInput() tea.Cmd { return a.input.Focus() }
 
-// reMouseLeak matches SGR mouse reports that some terminals deliver split
-// across reads: the ESC arrives alone, the rest lands in the input as text.
-var reMouseLeak = regexp.MustCompile(`^(\[<[0-9]+(;[0-9]+)*[mM~]|\[M.{6})`)
+// reMouseLeak matches SGR/X10 mouse reports that some terminals deliver
+// split across reads: the ESC lands elsewhere and the remainder arrives as
+// plain key runes — with or without the "[" — so match every fragment
+// shape that can reach the input.
+var reMouseLeak = regexp.MustCompile(`^(?:\x1b|\x1b\[|\[)?<\d{1,4}(;\d{1,4})*[Mm~]|^(?:\x1b|\[)?\d{1,4}(;\d{1,4}){2,}[Mm~]|^(?:\x1b)?\[M.{6}|^(?:;\d{1,4})+[Mm~]`)
 
 func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if km, ok := msg.(tea.KeyMsg); ok && reMouseLeak.MatchString(km.String()) {
@@ -563,6 +565,9 @@ func (a *App) footer() string {
 		host = a.sess.Be.Host()
 	}
 	parts = append(parts, lipgloss.NewStyle().Foreground(teal).Bold(true).Render(host))
+	if d := shortPath(a.sess.ProjectDir()); d != "" {
+		parts = append(parts, lipgloss.NewStyle().Foreground(teal).Render("⌂ "+d))
+	}
 
 	used, window := a.sess.CtxUsed(), a.sess.ContextWindow()
 	if window > 0 {
@@ -754,7 +759,7 @@ func (a *App) refresh() {
 		switch s.kind {
 		case "md":
 			if s.think != "" && a.showThinking {
-				sb.WriteString(styleThinkBlock(s.think) + "\n\n")
+				sb.WriteString(styleThinkBlock(s.think, a.w) + "\n\n")
 			}
 			if s.head == "" { // render markdown once, cache in head
 				a.sections[i].head = renderMarkdown(s.raw, a.w)
@@ -776,7 +781,7 @@ func (a *App) refresh() {
 	content := sb.String()
 	var live string
 	if a.streamThink != "" && a.showThinking {
-		live += styleThinkBlock(a.streamThink) + "\n\n"
+		live += styleThinkBlock(a.streamThink, a.w) + "\n\n"
 	}
 	if a.stream != "" {
 		live += StylePrompt.Render("… ") + styleStream(a.stream, a.w)
@@ -815,9 +820,11 @@ func (a *App) commitStream() {
 func (a *App) startTurn(text string) {
 	a.addSection(StylePrompt.Render("❯ ") + StyleUser.Render(truncateLines(text, 20)))
 	a.startAgent(func(ctx context.Context, onEvent func(agentcore.Event)) error {
-		// @-mentions expand into bounded file excerpts for the model; the
-		// transcript above keeps the raw text the user typed.
-		return a.sess.Run(ctx, a.expandAt(text), onEvent)
+		// @-mentions expand into bounded file excerpts (or real image
+		// attachments for vision models); the transcript above keeps the
+		// raw text the user typed.
+		send, imgs := a.expandAt(text)
+		return a.sess.Run(ctx, send, imgs, onEvent)
 	}, text != "")
 }
 

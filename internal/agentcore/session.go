@@ -184,6 +184,14 @@ func (s *Session) LastSystem() string {
 }
 func (s *Session) Title() string { return s.title }
 
+// SupportsImages reports whether the current model accepts image inputs
+// (config: inputs: [text, images]).
+func (s *Session) SupportsImages() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.modelSpec != nil && s.modelSpec.SupportsImages()
+}
+
 // SetModel swaps the model mid-session.
 func (s *Session) SetModel(prov provider.Provider, provName, modelID string, spec *config.ModelSpec) {
 	s.mu.Lock()

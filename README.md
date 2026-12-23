@@ -79,6 +79,9 @@ search:
   `session_end`; a pre-hook can block a call.
 - **Memory** — durable instructions in `AGENTS.md` (global
   `~/.axolcode/AGENTS.md` plus per-project). Edit it, AxolCode reads it.
+  Want more system prompt without touching the agent's own voice? Drop
+  extra standing instructions in `APPEND_SYSTEM.md` (same locations) and
+  they ride along every turn.
 - **Context care** — live context meter in the header, `/context` breakdown,
   and automatic compaction before you hit the window limit.
 - **Thinking, your way** — models that reason (OpenAI-style
@@ -94,6 +97,14 @@ search:
   that file (or a directory listing) to what the model sees, as a bounded
   excerpt it can read further with its own tools; tab completes paths, and
   it works the same on SSH projects.
+- **Eyes and documents** — `@photo.png` sends a real image attachment when
+  your model declares `inputs: [text, images]` (local vision models
+  included); `@paper.pdf` and `@notes.docx` arrive as extracted text
+  (pdftotext / unzip). Non-vision models get a polite note instead.
+- **Knows its workspace** — the status bar shows the project directory
+  (`axol .` just works, the agent won't ask "which folder is this?"), and
+  the agent keeps its playground in `/tmp` instead of cluttering your repo.
+  ESC truly stops a turn mid-stream.
 
 ## Commands & keys
 

@@ -22,8 +22,17 @@ type ToolCall struct {
 	Args string `json:"args"`
 }
 
+// Image is an inline image attachment carried by a user message. Data is
+// base64; MIME is e.g. "image/png". Only sent to models whose spec
+// declares images in their inputs.
+type Image struct {
+	MIME string `json:"mime"`
+	Data string `json:"data"`
+}
+
 // Msg is one conversation entry. Assistant messages may carry Text and/or
-// Calls; tool results use Role with CallID set.
+// Calls; tool results use Role with CallID set; user messages may carry
+// inline images.
 type Msg struct {
 	Role     Role       `json:"role"`
 	Text     string     `json:"text,omitempty"`
@@ -31,6 +40,7 @@ type Msg struct {
 	Calls    []ToolCall `json:"calls,omitempty"`
 	CallID   string     `json:"call_id,omitempty"`
 	IsError  bool       `json:"is_error,omitempty"`
+	Images   []Image    `json:"images,omitempty"`
 }
 
 // Usage reports token counts for one model exchange.

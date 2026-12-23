@@ -54,6 +54,13 @@ type anBlock struct {
 	ToolUseID string          `json:"tool_use_id,omitempty"`
 	Content   json.RawMessage `json:"content,omitempty"`
 	IsError   bool            `json:"is_error,omitempty"`
+	Source    *anSource       `json:"source,omitempty"` // image blocks
+}
+
+type anSource struct {
+	Type      string `json:"type"` // base64
+	MediaType string `json:"media_type"`
+	Data      string `json:"data"`
 }
 
 type anMsg struct {
@@ -155,6 +162,10 @@ func (a *anthropic) build(msgs []Msg) []anMsg {
 			if cur == nil || cur.Role != "user" {
 				flush()
 				cur = &anMsg{Role: "user"}
+			}
+			for _, im := range m.Images {
+				cur.Content = append(cur.Content, anBlock{Type: "image",
+					Source: &anSource{Type: "base64", MediaType: im.MIME, Data: im.Data}})
 			}
 			if m.Text != "" {
 				cur.Content = append(cur.Content, anBlock{Type: "text", Text: m.Text})

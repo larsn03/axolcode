@@ -45,9 +45,20 @@ func (o *openai) headers() map[string]string {
 
 type oaMsg struct {
 	Role       string       `json:"role"`
-	Content    string       `json:"content"`
+	Content    any          `json:"content"` // string, or []oaPart when images ride along
 	ToolCalls  []oaToolCall `json:"tool_calls,omitempty"`
 	ToolCallID string       `json:"tool_call_id,omitempty"`
+}
+
+// oaPart is one content part of a multimodal message.
+type oaPart struct {
+	Type     string `json:"type"`
+	Text     string `json:"text,omitempty"`
+	ImageURL *oaImg `json:"image_url,omitempty"`
+}
+
+type oaImg struct {
+	URL string `json:"url"` // data:<mime>;base64,...
 }
 
 type oaToolCall struct {
@@ -166,7 +177,19 @@ func (o *openai) buildMessages(system string, msgs []Msg) []oaMsg {
 			}
 			out = append(out, oaMsg{Role: "assistant", Content: m.Text, ToolCalls: calls})
 		default:
-			out = append(out, oaMsg{Role: string(m.Role), Content: m.Text})
+			if len(m.Images) > 0 {
+				parts := make([]oaPart, 0, len(m.Images)+1)
+				if m.Text != "" {
+					parts = append(parts, oaPart{Type: "text", Text: m.Text})
+				}
+				for _, im := range m.Images {
+					parts = append(parts, oaPart{Type: "image_url",
+						ImageURL: &oaImg{URL: "data:" + im.MIME + ";base64," + im.Data}})
+				}
+				out = append(out, oaMsg{Role: string(m.Role), Content: parts})
+			} else {
+				out = append(out, oaMsg{Role: string(m.Role), Content: m.Text})
+			}
 		}
 	}
 	return out
@@ -315,7 +338,10 @@ func (o *openai) Complete(ctx context.Context, system, prompt string, opts Optio
 	}
 	var resp struct {
 		Choices []struct {
-			Message oaMsg `json:"message"`
+			Message struct {
+				Role    string `json:"role"`
+				Content string `json:"content"`
+			} `json:"message"`
 		} `json:"choices"`
 	}
 	if err := json.Unmarshal(data, &resp); err != nil {

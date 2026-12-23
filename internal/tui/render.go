@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/glamour"
+	"github.com/muesli/reflow/wordwrap"
 
 	"github.com/larsn03/axolcode/internal/tool"
 )
@@ -61,17 +62,45 @@ func renderToolOutcome(name string, res *tool.Result) (head, body string) {
 }
 
 // styleThinkBlock renders a reasoning trace in a visually distinct voice:
-// italic violet, prefixed so it cannot be confused with answer text.
-func styleThinkBlock(s string) string {
+// italic violet, prefixed so it cannot be confused with answer text. The
+// body is pre-wrapped to the terminal width so every continuation line
+// keeps its "│ " prefix — one unbroken margin bar.
+func styleThinkBlock(s string, w int) string {
 	s = strings.TrimRight(s, "\n")
 	if s == "" {
 		return ""
 	}
-	lines := strings.Split(s, "\n")
-	for i, l := range lines {
-		lines[i] = thinkStyle.Render("  │ " + l)
+	inner := max(w-6, 20)
+	var lines []string
+	for _, l := range strings.Split(s, "\n") {
+		l = strings.TrimRight(l, " \t")
+		if l == "" {
+			lines = append(lines, thinkStyle.Render("  │"))
+			continue
+		}
+		for _, wl := range strings.Split(wordwrap.String(l, inner), "\n") {
+			lines = append(lines, thinkStyle.Render("  │ "+wl))
+		}
 	}
 	return thinkHead.Render("  ◦ thinking") + "\n" + strings.Join(lines, "\n")
+}
+
+// shortPath abbreviates a project dir for the status bar: home becomes ~,
+// over-long paths keep their tail.
+func shortPath(p string) string {
+	if home, err := os.UserHomeDir(); err == nil {
+		if p == home {
+			return "~"
+		}
+		if strings.HasPrefix(p, home+"/") {
+			p = "~" + p[len(home):]
+		}
+	}
+	r := []rune(p)
+	if len(r) > 34 {
+		r = append([]rune("…"), r[len(r)-33:]...)
+	}
+	return string(r)
 }
 
 func boolWord(b bool) string {
