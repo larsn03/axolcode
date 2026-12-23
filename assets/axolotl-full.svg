@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="520" height="360" viewBox="0 0 480 320">
+  <!-- palette: gills/fin = magenta, body = lavender, highlight = bright, eye = blue -->
+  <!-- gills left (behind head) -->
+  <g stroke="#ff00ff" stroke-linecap="round" fill="none">
+    <path d="M185,85 C150,60 120,40 95,15"  stroke-width="25"/>
+    <path d="M110,28 L75,20"                stroke-width="14"/>
+    <path d="M175,115 C130,105 90,95 52,88" stroke-width="25"/>
+    <path d="M70,92 L45,72"                 stroke-width="14"/>
+    <path d="M178,148 C135,158 95,170 62,188" stroke-width="24"/>
+    <path d="M85,178 L60,168"                stroke-width="14"/>
+  </g>
+  <!-- gills right -->
+  <g stroke="#ff00ff" stroke-linecap="round" fill="none">
+    <path d="M330,70 C365,45 395,28 420,6"   stroke-width="26"/>
+    <path d="M400,22 L430,12"                stroke-width="14"/>
+    <path d="M338,105 C385,95 425,85 458,78" stroke-width="26"/>
+    <path d="M435,84 L458,60"                stroke-width="14"/>
+    <path d="M334,138 C380,148 420,162 452,182" stroke-width="25"/>
+    
+  </g>
+  <!-- tail sweeping down-left (behind body) -->
+  <path d="M228,200 C160,232 88,260 22,302 C60,316 98,306 128,292 C170,270 214,252 244,248 Z" fill="#a8aef2"/>
+  <!-- fin ridge on tail -->
+  <path d="M208,216 C152,240 92,266 38,294" stroke="#ff00ff" stroke-width="12" fill="none" stroke-linecap="round"/>
+  <!-- hind feet -->
+  <ellipse cx="160" cy="262" rx="19" ry="12" fill="#8f96ec" transform="rotate(28 160 262)"/>
+  <ellipse cx="205" cy="282" rx="17" ry="11" fill="#8f96ec" transform="rotate(18 205 282)"/>
+  <!-- body -->
+  <ellipse cx="242" cy="198" rx="66" ry="58" fill="#a8aef2"/>
+  <!-- belly highlight -->
+  <ellipse cx="252" cy="196" rx="36" ry="32" fill="#d4d8fa"/>
+  <!-- front arms -->
+  <ellipse cx="206" cy="248" rx="19" ry="33" fill="#9aa2f0" transform="rotate(-16 206 248)"/>
+  <ellipse cx="302" cy="236" rx="18" ry="30" fill="#9aa2f0" transform="rotate(16 302 236)"/>
+  <!-- head -->
+  <ellipse cx="252" cy="112" rx="95" ry="78" fill="#b4b9f6" transform="rotate(-6 252 112)"/>
+  <!-- head sheen -->
+  <ellipse cx="285" cy="72" rx="48" ry="26" fill="#d4d8fa" transform="rotate(-10 285 72)"/>
+  <!-- eyes -->
+  <ellipse cx="216" cy="112" rx="20" ry="25" fill="#2030e0" transform="rotate(-8 216 112)"/>
+  <ellipse cx="297" cy="98" rx="18" ry="23" fill="#2030e0" transform="rotate(-4 297 98)"/>
+  <!-- tiny smile -->
+  <path d="M245,158 Q258,166 272,157" stroke="#ff00ff" stroke-width="9" fill="none" stroke-linecap="round"/>
+</svg>

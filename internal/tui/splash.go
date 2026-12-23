@@ -8,33 +8,28 @@ import (
 	"github.com/larsn03/axolcode/internal/config"
 )
 
-// axolotlArt is the splash mascot: a pink axolotl seen from the front, six
-// feathery external gills fanning out beside the head, tail curling to the
-// right. Filled cells render in soft pink, feature cells (eyes, mouth, tail)
-// in bold pink.
+// axolotlArt is the splash mascot: the whole axolotl, drifting diagonally —
+// big head with feathery gills fanning out on both sides, little arms and
+// feet, tail fin sweeping down to the left. Body cells render in soft pink,
+// gills/mouth/fin in bold pink, eyes in bright ink.
 const axolotlArt = `
-  .,,,                                                    ,,,.
-   ,,,.                                                  .,,,
-  ,,,,,.                                                .,,,,,
-  .,,,,,,                                              ,,,,,,.
-    ,.,,,,,               .,,,,,,,,,,.               ,,,,,.,
-..  ,,,,,,,,,.       .,,,,,,,,,,,,,,,,,,,,.       .,,,,,,,,,  ..
-,,,       ,,,,,,   ,,,,,,,,,,,,,,,,,,,,,,,,,,   ,,,,,,       ,,,
-,,,,,       .,,, ,,,,,,,,,,,,,,,,,,,,,,,,,,,,,. ,,,.       ,,,,,
- ,,,,,.         ,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,         .,,,,,
- ,,,,,,,,,..   ,,,,,,,,,:::,,,,,,,,,,:c,,,,,,,,,,   ..,,,,,,,,,
-      ,,,,,,,,,,,,,,,,,XXXcX,,,,,,,:XXcX:,,,,,,,,,,,,,,,,,
-           ...,,,,,,,,,XXXXX,,,,,,,cXXXXc,,,,,,,,,...
-              ,,,,,,,,,,::,.........,cc,,,,,,,,,,,
-     .,,  ..,,,,,,,,,,,.............,:.,,,,,,,,,,,,,..  ,,.
-  .,,,,,,,,,,,,,,,,,,..,XXo,.....,cXXX,.,,,,,,,,,,,,,,,,,,,,,.
-  .,,,,,,,.   .,,,,,....:oXXoXXXoXXXc....,,,,,,,,::::,,,,,,,,.
-,,,,,.         ,,,,,,....................,,,,,,,::::::::, .,,,,,
-,,,,            .,,,,,.................,,,,,,,,.::::::::::  ,,,,
-.,.               ,,,,,,.............,,,,,,,,, ,:::::::::::  .,.
-                    ,,,,,,,,,,,,,,,,,,,,,,,,      .,,::::::
-                       .,,,,,,,,,,,,,,,,.              ,:::
-                             ......                      ,:
+         ###                               ####
+       #######                          #######
+           #####      ,,,,,,,,,,.    #######
+             ######,,,,,,,,........######       ###
+    #####       ###,,,,,,,.....ooo..##   ##########
+    #############,,,,oooo,,...oooo,,,#############
+          #######,,,,ooooo,,,,oooo,,,####
+                 ,,,,,ooo,,,,,,,,,,,,####
+           ########,,,,,,,####,,,,,,###########
+      ############ ,,,,,,,####,,,,,      #########
+     ######        ,,,,,,,,,,..,,,            ####
+                   ,,,,,.......,,,
+                 ###,,,,,,...,,,,,,
+             ######,,,,,,,,,,,,,,,,
+         ######,,,,,,,,,,      ,,,
+    ######,,,,,,,,, ,,,,
+   ###,,,,,,,,        ,
 `
 
 var axolotlTips = []string{
@@ -51,13 +46,16 @@ var axolotlTips = []string{
 	"Tab completes slash commands while you type.",
 }
 
-// renderArt paints the mascot: feature cells bold pink, body cells pink.
+// renderArt paints the mascot: gills and fin bold pink, body soft pink,
+// eyes bright.
 func renderArt() string {
-	features := "Xco#:;|+*"
+	features := "Xc#:;|+*"
 	var sb strings.Builder
 	for _, line := range strings.Split(strings.Trim(axolotlArt, "\n"), "\n") {
 		for _, r := range line {
 			switch {
+			case r == 'o':
+				sb.WriteString(StyleUser.Render("o"))
 			case strings.ContainsRune(features, r):
 				sb.WriteString(StylePrompt.Render(string(r)))
 			case r == '.' || r == ',' || r == '·':
