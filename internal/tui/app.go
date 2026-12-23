@@ -20,7 +20,7 @@ import (
 )
 
 // Version is set via ldflags at build time.
-var Version = "0.4.0-dev"
+var Version = "0.5.0-dev"
 
 // Messages exchanged with the agent goroutine.
 type (
@@ -401,7 +401,7 @@ func (a *App) resize() {
 		a.w = 40
 	}
 	inputH := a.input.Height()
-	used := lipgloss.Height(a.header()) + 1 /* vp nl */ + 1 + inputH + 1 + 1 + a.cmpHeight() + 1 /* footer */
+	used := lipgloss.Height(a.header()) + 1 /* vp nl */ + 1 + inputH + 1 + 1 + a.cmpHeight() + 2 /* footer */
 	vpH := a.h - used
 	if vpH < 3 {
 		vpH = 3
@@ -444,13 +444,10 @@ func (a *App) statusLine() string {
 	if a.status != "" {
 		return StyleWarn.Render(a.status)
 	}
-	if a.busy {
-		return StyleFaint.Render("esc to interrupt")
-	}
 	if !a.pinned {
 		return StyleFaint.Render("[f] back to live · history above")
 	}
-	return StyleFaint.Render("❯ type · /help · tab complete · ctrl+c quit")
+	return ""
 }
 
 // footer is the permanent status bar at the very bottom: mode, model, host,
@@ -518,7 +515,23 @@ func (a *App) footer() string {
 		}
 	}
 	bar := lipgloss.NewStyle().Background(bgPrompt).Padding(0, 1)
-	return bar.MaxWidth(a.w).Render(line)
+	return bar.MaxWidth(a.w).Render(line) + "\n" + bar.MaxWidth(a.w).Render(a.shortcutsLine())
+}
+
+// shortcutsLine is the second footer row: keys that apply to the current state.
+func (a *App) shortcutsLine() string {
+	switch {
+	case a.perm != nil:
+		return "y allow · a allow + remember rule · n deny"
+	case a.question != nil:
+		return "1-9 choose an option · type an answer + enter · esc cancel"
+	case a.busy:
+		return "esc interrupt the turn · ctrl+c interrupts too"
+	case a.picker != nil:
+		return "↑↓ move · enter resume · d delete · esc back"
+	default:
+		return "tab complete · ↑↓ pick · enter send · ctrl+p model · shift+tab mode · /help commands · esc clear · ctrl+c quit"
+	}
 }
 
 func (a *App) inputView() string {

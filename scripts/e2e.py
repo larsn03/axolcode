@@ -75,7 +75,7 @@ try:
     # boot: termenv queries, then splash + idle status line
     check("splash", wait_until("gills out", 15) or wait_until("AxolCode", 5))
     # wait for the input line before typing
-    wait_until("type · /help", 20)
+    wait_until("ctrl+p model", 20)
     send(PROMPT + "\r")
     while time.time() < deadline and not turn_done:
         c = chunk(0.7)
@@ -91,7 +91,7 @@ try:
         # turn finished when the idle status line reappears
         if not started and "working" in c:
             started = True
-        if started and "type · /help" in c:
+        if started and "ctrl+p model" in c:
             turn_done = True
     check("agent turn started", started)
     check("turn finished", turn_done)

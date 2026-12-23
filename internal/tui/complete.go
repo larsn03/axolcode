@@ -8,8 +8,8 @@ import (
 	"github.com/larsn03/axolcode/internal/skill"
 )
 
-// Inline slash-command autocompletion, pi-style: candidates render under the
-// input, tab accepts, up/down move through the list.
+// Inline slash-command autocompletion: candidates render above the input,
+// tab accepts, up/down move through the full list (window scrolls with it).
 
 const maxCmpShown = 8
 
@@ -60,8 +60,7 @@ func (a *App) setCmp(list []cmdEntry) {
 	if !a.cmp.on {
 		a.cmp.list = nil
 	}
-	a.cmp.sel = min(a.cmp.sel, max(a.cmpShown()-1, 0))
-	a.cmp.sel = max(a.cmp.sel, 0)
+	a.cmp.sel = max(0, min(a.cmp.sel, len(a.cmp.list)-1))
 	if a.cmpHeight() != prev {
 		a.resize()
 	} else {
@@ -88,12 +87,13 @@ func (a *App) cmpHeight() int {
 	if !a.cmp.on || len(a.cmp.list) == 0 {
 		return 0
 	}
-	return a.cmpShown() + 1 // candidates + footer
+	return a.cmpShown() + 1 // candidates + counter line
 }
 
-// cmpMove cycles the selection (dir=+1 down, -1 up).
+// cmpMove cycles the selection across the full list (dir=+1 down, -1 up);
+// the rendered window scrolls so the selection never leaves sight.
 func (a *App) cmpMove(dir int) {
-	n := a.cmpShown()
+	n := len(a.cmp.list)
 	if !a.cmp.on || n == 0 {
 		return
 	}
@@ -101,12 +101,29 @@ func (a *App) cmpMove(dir int) {
 	a.refresh()
 }
 
+// cmpWindow picks which slice of candidates to render around the selection.
+func (a *App) cmpWindow() (top, shown int) {
+	n := len(a.cmp.list)
+	shown = min(n, maxCmpShown)
+	if shown == 0 {
+		return 0, 0
+	}
+	top = 0
+	if a.cmp.sel >= maxCmpShown {
+		top = a.cmp.sel - maxCmpShown + 1
+	}
+	if top > n-shown {
+		top = n - shown
+	}
+	return top, shown
+}
+
 // cmpAccept copies the selected candidate into the input.
 func (a *App) cmpAccept() {
 	if !a.cmp.on || len(a.cmp.list) == 0 {
 		return
 	}
-	name := a.cmp.list[min(a.cmp.sel, a.cmpShown()-1)].name
+	name := a.cmp.list[a.cmp.sel].name
 	if i := strings.IndexByte(name, ' '); i > 0 {
 		name = name[:i]
 	}
@@ -123,7 +140,7 @@ func (a *App) cmpSelectedExact() bool {
 	if !a.cmp.on || len(a.cmp.list) == 0 {
 		return true
 	}
-	name := a.cmp.list[min(a.cmp.sel, a.cmpShown()-1)].name
+	name := a.cmp.list[a.cmp.sel].name
 	if i := strings.IndexByte(name, ' '); i > 0 {
 		name = name[:i]
 	}
@@ -135,7 +152,8 @@ func (a *App) cmpView() string {
 		return ""
 	}
 	var lines []string
-	for i := 0; i < a.cmpShown(); i++ {
+	top, shown := a.cmpWindow()
+	for i := top; i < top+shown; i++ {
 		e := a.cmp.list[i]
 		marker, nameSt := "  ", StyleDim
 		if i == a.cmp.sel {
