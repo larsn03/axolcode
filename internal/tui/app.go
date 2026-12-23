@@ -20,11 +20,12 @@ import (
 	"github.com/larsn03/axolcode/internal/agentcore"
 	"github.com/larsn03/axolcode/internal/config"
 	"github.com/larsn03/axolcode/internal/mcp"
+	"github.com/larsn03/axolcode/internal/provider"
 	"github.com/larsn03/axolcode/internal/tool/builtin"
 )
 
 // Version is set via ldflags at build time.
-var Version = "0.14.0-dev"
+var Version = "0.15.0-dev"
 
 // Messages exchanged with the agent goroutine.
 type (
@@ -85,6 +86,8 @@ type App struct {
 	lastWheel time.Time // recent wheel means held suspects are residue
 	pasteN    int       // chip counter for bracketed pastes
 	pastes    map[int]string
+	pasteImgN int                    // chip counter for pasted clipboard images
+	pasteImgs map[int]provider.Image // [image #N] chip payload, sent as real parts
 
 	status   string
 	quitting bool
@@ -268,6 +271,20 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.releaseHeld(true)
 		return a, nil
 
+	case clipMsg:
+		switch {
+		case msg.mime != "":
+			if _, ok := a.addPastedImage(msg.mime, msg.data); ok {
+				a.insertChip(fmt.Sprintf("[image #%d]", a.pasteImgN))
+			}
+		case msg.text != "":
+			a.insertPaste(msg.text)
+		default:
+			a.setStatus("clipboard is empty")
+		}
+		a.updateCmp()
+		return a, nil
+
 	case tea.MouseMsg:
 		a.held = nil // any real mouse event means the leaked bytes were mouse
 		a.lastWheel = time.Now()
@@ -376,6 +393,9 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return a, nil
 		case "esc":
 			return a, a.doEsc()
+		case "ctrl+v":
+			// our own paste: prefers an image on the clipboard, else text.
+			return a, a.clipboardCmd()
 		case "enter":
 			if a.cmp.on && !a.cmpSelectedExact() {
 				a.cmpAccept()
@@ -895,8 +915,9 @@ func (a *App) startTurn(text string) {
 		// @-mentions expand into bounded file excerpts (or real image
 		// attachments for vision models); the transcript above keeps the
 		// raw text the user typed.
-		send, imgs := a.expandAt(a.expandPastes(text))
-		return a.sess.Run(ctx, send, imgs, onEvent)
+		base, imgs := a.expandPastes(text)
+		txt, more := a.expandAt(base)
+		return a.sess.Run(ctx, txt, append(imgs, more...), onEvent)
 	}, text != "")
 }
 

@@ -107,9 +107,12 @@ search:
   ESC truly stops a turn mid-stream.
 - **Tidy input** — pasting a link or a wall of text never floods the
   prompt: it becomes a small `[link #1]` / `[pasted #2]` chip and only
-  expands into full content when sent; pasting a file path turns straight
-  into an `@mention`. In the transcript, mentions render as compact purple
-  `⛁` chips. Two-finger scrolling never leaks escape crumbs into your text.
+  expands into full content when sent; pasting a file path or a
+  `file://…` URI turns straight into an `@mention`; a screenshot copied
+  from any app lands as `[image #1]` — `ctrl+v` pulls it off the system
+  clipboard and a vision model actually sees it. In the transcript,
+  mentions render as compact purple `⛁` chips. Two-finger scrolling never
+  leaks escape crumbs into your text.
 
 ## Commands & keys
 
@@ -119,6 +122,7 @@ search:
 | `pgup` / `f` | scroll transcript history |
 | `@path` | attach a file or folder to your message — tab completes paths |
 | `paste` | links/bulk text become chips — expanded only when sent |
+| `ctrl+v` | paste from the system clipboard (images land as attachments) |
 | `ctrl+t` / `ctrl+o` | show/hide thinking blocks · show/hide tool output |
 | `y` / `n` / `a` | answer permission prompts (`a` = always allow suggested rule) |
 | `/model [ref]` · `/mode [m]` | switch model / permission mode |
