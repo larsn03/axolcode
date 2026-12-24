@@ -9,3 +9,4 @@ SPEC.md
 # dev leftovers
 *.log
 .env
+hello.txt

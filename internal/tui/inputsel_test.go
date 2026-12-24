@@ -124,3 +124,41 @@ func TestInputPosAt(t *testing.T) {
 		t.Fatalf("pos past end: %d", off)
 	}
 }
+
+func TestPromptHistory(t *testing.T) {
+	t.Setenv("AXOLCODE_HOME", t.TempDir())
+	a := &App{input: newTA(76, ""), iAnchor: -1, hIdx: -1, w: 76, h: 24}
+	if a.histStep(-1) {
+		t.Fatal("empty history must not handle up")
+	}
+	a.pushHistory("one alpha")
+	a.pushHistory("two beta")
+	a.pushHistory("two beta") // consecutive dup folds
+	a.pushHistory("/resume")  // slash commands are not prompts
+	if len(a.hist) != 2 || a.hist[1] != "two beta" {
+		t.Fatalf("hist %q", a.hist)
+	}
+	a.input.SetValue("")
+	a.hIdx = -1
+	for _, want := range []string{"two beta", "one alpha", "one alpha"} {
+		if !a.histStep(-1) || a.input.Value() != want {
+			t.Fatalf("up: %q want %q", a.input.Value(), want)
+		}
+	}
+	if !a.histStep(1) || a.input.Value() != "two beta" {
+		t.Fatalf("down: %q", a.input.Value())
+	}
+	if !a.histStep(1) || a.input.Value() != "" {
+		t.Fatalf("fresh: %q", a.input.Value())
+	}
+	if a.hist[0] == "" {
+		t.Fatal("history untouched")
+	}
+	a2 := &App{input: newTA(76, "typed"), iAnchor: -1, hIdx: -1, hist: []string{"z"}, w: 76, h: 24}
+	if a2.histStep(-1) {
+		t.Fatal("non-empty input keeps the caret on duty")
+	}
+	if got := loadHistory(); len(got) != 2 || got[1] != "two beta" {
+		t.Fatalf("reload %q", got)
+	}
+}

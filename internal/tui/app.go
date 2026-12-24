@@ -25,7 +25,7 @@ import (
 )
 
 // Version is set via ldflags at build time.
-var Version = "0.17.0-dev"
+var Version = "0.17.1-dev"
 
 // Messages exchanged with the agent goroutine.
 type (
@@ -94,6 +94,9 @@ type App struct {
 	selLive  bool     // drag in progress
 	selShown bool     // finished selection still highlighted
 
+	hist []string // sent prompts, oldest first (prompt history)
+	hIdx int      // history cursor while browsing (-1 = off)
+
 	iAnchor int  // input mark: anchor rune offset in the value (-1 = none)
 	iLive   bool // mouse drag inside the prompt
 
@@ -130,7 +133,8 @@ func New(cfg *config.Config, sess *agentcore.Session, mcpMgr *mcp.Manager) *App 
 	sp := spinner.New(spinner.WithSpinner(spinner.Dot), spinner.WithStyle(lipgloss.NewStyle().Foreground(amber)))
 
 	a := &App{cfg: cfg, sess: sess, mcpMgr: mcpMgr, viewport: vp, input: ta, spin: sp, pinned: true,
-		showThinking: !cfg.UI.CollapseThinking, showTools: !cfg.UI.CollapseTools, iAnchor: -1}
+		showThinking: !cfg.UI.CollapseThinking, showTools: !cfg.UI.CollapseTools,
+		iAnchor: -1, hIdx: -1, hist: loadHistory()}
 	a.attachMCP(sess)
 	a.input.Blur()
 	ta.KeyMap.Paste.SetEnabled(false)
@@ -494,11 +498,13 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				q.reply <- text
 				a.input.Reset()
 				a.iAnchor = -1
+				a.hIdx = -1
 				a.refresh()
 				return a, nil
 			}
 			a.input.Reset()
 			a.iAnchor = -1
+			a.hIdx = -1
 			handled, cmd := a.handleCommand(text)
 			if handled {
 				a.closeCmp()
@@ -542,9 +548,15 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				a.cmpMove(-1)
 				return a, nil
 			}
+			if a.histStep(-1) {
+				return a, nil
+			}
 		case "down":
 			if a.cmp.on {
 				a.cmpMove(1)
+				return a, nil
+			}
+			if a.histStep(1) {
 				return a, nil
 			}
 		case "pgdown", "f":
@@ -601,6 +613,19 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 
+	// history bookkeeping: navigating keeps the browse, editing detaches
+	// (the recalled text becomes yours; the next ↑ starts from newest).
+	if a.hIdx >= 0 {
+		if km, ok := msg.(tea.KeyMsg); ok {
+			switch km.String() {
+			case "up", "down", "left", "right", "home", "end", "ctrl+left", "ctrl+right":
+				// caret stays inside the recalled prompt
+			default:
+				a.hIdx = -1
+			}
+		}
+	}
+
 	// bracketed paste chip safety net: any paste that reaches this far
 	// still lands in the input as-is.
 	var cmd tea.Cmd
@@ -634,6 +659,7 @@ func (a *App) doEsc() tea.Cmd {
 	} else {
 		a.input.Reset()
 		a.iAnchor = -1
+		a.hIdx = -1
 		a.setStatus("")
 	}
 	return nil
@@ -655,6 +681,7 @@ func (a *App) releaseHeld() {
 			a.doEsc()
 		} else {
 			a.takeSel()
+			a.hIdx = -1
 			a.input.InsertString(strings.TrimPrefix(h, "alt+"))
 		}
 	}
@@ -739,6 +766,9 @@ func (a *App) resize() {
 }
 
 func (a *App) header() string {
+	if a.sess == nil { // headless tests drive the input directly
+		return ""
+	}
 	used, window := a.sess.CtxUsed(), a.sess.ContextWindow()
 	mode := a.sess.Mode()
 	bar := ctxBar(used, window)
@@ -886,7 +916,7 @@ func (a *App) shortcutsLine() string {
 			kcol("ctrl+←→") + StyleFaint.Render(" word"),
 			kcol("shift+←→") + StyleFaint.Render(" mark"),
 			kcol("ctrl+t") + StyleFaint.Render(" think"),
-			kcol("pgup/f") + StyleFaint.Render(" history"),
+			kcol("↑↓") + StyleFaint.Render(" history"),
 			kcol("esc") + StyleFaint.Render(" clear"),
 			kcol("ctrl+c") + StyleFaint.Render(" quit")}
 	}
@@ -1061,6 +1091,8 @@ func (a *App) commitStream() {
 // ---- turn lifecycle ----
 
 func (a *App) startTurn(text string) {
+	base, _ := a.expandPastes(text)
+	a.pushHistory(base) // ↑ recalls sent prompts later; chips already unfolded
 	a.addSection(StylePrompt.Render("❯ ") + StyleUser.Render(chipMentions(truncateLines(text, 20))))
 	a.startAgent(func(ctx context.Context, onEvent func(agentcore.Event)) error {
 		// @-mentions expand into bounded file excerpts (or real image
