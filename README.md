@@ -128,7 +128,9 @@ search:
 | `paste` | links/bulk text become chips — expanded only when sent |
 | `ctrl+v` | paste from the system clipboard (images land as attachments) |
 | `ctrl+t` / `ctrl+o` | show/hide thinking blocks · show/hide tool output |
-| mouse drag | highlight transcript text — release copies it to your clipboard |
+| `ctrl+←` / `ctrl+→` | jump by words in the prompt |
+| `shift+←→` / `ctrl+shift+←→` | mark characters / whole words — typing replaces the mark |
+| mouse drag | mark text in transcript **or** prompt — release copies it to your clipboard |
 | `y` / `n` / `a` | answer permission prompts (`a` = always allow suggested rule) |
 | `/model [ref]` · `/mode [m]` | switch model / permission mode |
 | `/resume` · `/new` · `/compact` · `/context` | session management |

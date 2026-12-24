@@ -136,6 +136,8 @@ Keys
   pasting a file path or file:// URI becomes an @mention; mentions show as ⛁ chips in history
   ctrl+p cycle model · shift+tab cycle permission mode
   ctrl+t toggle thinking blocks · ctrl+o toggle tool output
+  ctrl+←→ jump words · shift+←→ / ctrl+shift+←→ mark chars or words (drag in the prompt too)
+  marked text: release copies it, typing replaces it, esc clears the mark
   ctrl+c quit · mouse wheel / pgup / f scroll history
   y/n/a on permission prompts (a = always-allow the suggested rule)`
 

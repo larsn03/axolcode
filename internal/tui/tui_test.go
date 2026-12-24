@@ -54,7 +54,7 @@ func TestMouseLeakFilter(t *testing.T) {
 
 func TestSelLogic(t *testing.T) {
 	styled := "\x1b[38;2;1;2;3mhello world\x1b[0m done"
-	a := &App{vlines: []string{styled, "second line here", "third"}}
+	a := &App{iAnchor: -1, vlines: []string{styled, "second line here", "third"}}
 	a.selFrom, a.selTo = vpPos{0, 6}, vpPos{1, 6}
 	if got := a.selectionText(); got != "world done\nsecond" {
 		t.Fatalf("multi-line got %q", got)

@@ -25,7 +25,7 @@ import (
 )
 
 // Version is set via ldflags at build time.
-var Version = "0.16.2-dev"
+var Version = "0.17.0-dev"
 
 // Messages exchanged with the agent goroutine.
 type (
@@ -94,6 +94,9 @@ type App struct {
 	selLive  bool     // drag in progress
 	selShown bool     // finished selection still highlighted
 
+	iAnchor int  // input mark: anchor rune offset in the value (-1 = none)
+	iLive   bool // mouse drag inside the prompt
+
 	status   string
 	quitting bool
 
@@ -127,7 +130,7 @@ func New(cfg *config.Config, sess *agentcore.Session, mcpMgr *mcp.Manager) *App 
 	sp := spinner.New(spinner.WithSpinner(spinner.Dot), spinner.WithStyle(lipgloss.NewStyle().Foreground(amber)))
 
 	a := &App{cfg: cfg, sess: sess, mcpMgr: mcpMgr, viewport: vp, input: ta, spin: sp, pinned: true,
-		showThinking: !cfg.UI.CollapseThinking, showTools: !cfg.UI.CollapseTools}
+		showThinking: !cfg.UI.CollapseThinking, showTools: !cfg.UI.CollapseTools, iAnchor: -1}
 	a.attachMCP(sess)
 	a.input.Blur()
 	ta.KeyMap.Paste.SetEnabled(false)
@@ -314,12 +317,42 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				a.checkPin()
 				a.refresh()
 			case tea.MouseButtonLeft:
+				// press inside the prompt marks input text
+				if off, ok := a.inPosAt(msg.X, msg.Y); ok {
+					a.iAnchor, a.iLive = off, true
+					inputSetCaret(&a.input, off)
+					a.selLive, a.selShown = false, false
+					a.refresh()
+					return a, nil
+				}
 				// press inside the transcript starts a text selection
 				if p, ok := a.vpCell(msg.X, msg.Y, false); ok {
 					a.selFrom, a.selTo, a.selLive, a.selShown = p, p, true, false
 					a.refresh()
 				}
 			}
+		}
+		// drag inside the prompt extends its mark
+		if msg.Action == tea.MouseActionMotion && a.iLive {
+			if off, ok := a.inPosAt(msg.X, msg.Y); ok {
+				inputSetCaret(&a.input, off)
+				a.refresh()
+			}
+			return a, nil
+		}
+		if msg.Action == tea.MouseActionRelease && a.iLive {
+			a.iLive = false
+			if off, ok := a.inPosAt(msg.X, msg.Y); ok {
+				inputSetCaret(&a.input, off)
+			}
+			txt := a.inSelText()
+			a.refresh()
+			if txt == "" {
+				a.iAnchor = -1
+				a.setStatus("input mark cleared")
+				return a, nil
+			}
+			return a, copyClipCmd(txt)
 		}
 		// drag extends the selection; release copies it to the clipboard
 		if msg.Action == tea.MouseActionMotion && a.selLive {
@@ -460,10 +493,12 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				a.question = nil
 				q.reply <- text
 				a.input.Reset()
+				a.iAnchor = -1
 				a.refresh()
 				return a, nil
 			}
 			a.input.Reset()
+			a.iAnchor = -1
 			handled, cmd := a.handleCommand(text)
 			if handled {
 				a.closeCmp()
@@ -522,6 +557,47 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				a.checkPin()
 				return a, nil
 			}
+		case "ctrl+left":
+			a.iAnchor = -1
+			return a, a.inFeed(tea.KeyLeft, true)
+		case "ctrl+right":
+			a.iAnchor = -1
+			return a, a.inFeed(tea.KeyRight, true)
+		case "shift+left", "shift+right", "ctrl+shift+left", "ctrl+shift+right":
+			// shift marks one character, ctrl+shift one word: the caret
+			// rides the textarea's own (alt+)bindings, the anchor stays.
+			if a.iAnchor < 0 {
+				a.iAnchor = inputCaret(a.input)
+			}
+			s := km.String()
+			dir := tea.KeyLeft
+			if strings.HasSuffix(s, "right") {
+				dir = tea.KeyRight
+			}
+			return a, a.inFeed(dir, strings.HasPrefix(s, "ctrl+"))
+		}
+	}
+
+	// mark bookkeeping: a plain cursor move drops the mark; typing or
+	// deleting replaces the marked range (the key then falls through and
+	// lands at the seam).
+	if a.iAnchor >= 0 {
+		if km, ok := msg.(tea.KeyMsg); ok {
+			switch km.String() {
+			case "backspace", "delete", "alt+backspace", "ctrl+w", "alt+delete", "alt+d", "ctrl+u", "ctrl+k":
+				if a.takeSel() {
+					a.resizeInput()
+					a.updateCmp()
+					return a, nil
+				}
+				a.iAnchor = -1
+			default:
+				if (km.Type == tea.KeyRunes && !km.Paste) || km.Type == tea.KeySpace {
+					a.takeSel()
+				} else {
+					a.iAnchor = -1
+				}
+			}
 		}
 	}
 
@@ -542,6 +618,12 @@ func (a *App) doEsc() tea.Cmd {
 		a.setStatus("selection cleared")
 		return nil
 	}
+	if a.iAnchor >= 0 {
+		a.iAnchor = -1
+		a.refresh()
+		a.setStatus("input mark cleared")
+		return nil
+	}
 	if a.cmp.on {
 		a.closeCmp()
 		return nil
@@ -551,6 +633,7 @@ func (a *App) doEsc() tea.Cmd {
 		a.setStatus("interrupting…")
 	} else {
 		a.input.Reset()
+		a.iAnchor = -1
 		a.setStatus("")
 	}
 	return nil
@@ -571,6 +654,7 @@ func (a *App) releaseHeld() {
 		if h == "esc" {
 			a.doEsc()
 		} else {
+			a.takeSel()
 			a.input.InsertString(strings.TrimPrefix(h, "alt+"))
 		}
 	}
@@ -578,9 +662,13 @@ func (a *App) releaseHeld() {
 	a.updateCmp()
 }
 
-// resizeInput grows the textarea with its content (1..6 lines).
+// resizeInput grows the textarea with its content (1..6 display rows).
+// Wrapped rows count, so a long single-line prompt stays fully visible.
 func (a *App) resizeInput() {
-	n := 1 + strings.Count(a.input.Value(), "\n")
+	n := len(inputRows(a.input))
+	if n < 1 {
+		n = 1
+	}
 	if n > 6 {
 		n = 6
 	}
@@ -792,20 +880,20 @@ func (a *App) shortcutsLine() string {
 			kcol("esc") + StyleFaint.Render(" back")}
 	default:
 		toks = []string{kpink("tab") + StyleFaint.Render(" complete"),
-			kpink("↑↓") + StyleFaint.Render(" pick"),
 			kcol("enter") + StyleFaint.Render(" send"),
 			kpink("ctrl+p") + StyleFaint.Render(" model"),
-			kpink("shift+tab") + StyleFaint.Render(" mode"),
+			kpink("⇧tab") + StyleFaint.Render(" mode"),
+			kcol("ctrl+←→") + StyleFaint.Render(" word"),
+			kcol("shift+←→") + StyleFaint.Render(" mark"),
 			kcol("ctrl+t") + StyleFaint.Render(" think"),
-			kcol("ctrl+o") + StyleFaint.Render(" tools"),
-			kcol("pgup/f") + StyleFaint.Render(" scroll history"),
+			kcol("pgup/f") + StyleFaint.Render(" history"),
 			kcol("esc") + StyleFaint.Render(" clear"),
 			kcol("ctrl+c") + StyleFaint.Render(" quit")}
 	}
 	line := strings.Join(toks, sep)
 	if a.w > 0 && lipgloss.Width(line) > a.w-2 {
 		// narrow terminal: shed the least essential hints, then hard-truncate
-		for _, drop := range []string{"scroll history", "complete", "remember rule", "model", "mode", "tools", "think", "interrupts too", "pick", "clear"} {
+		for _, drop := range []string{"history", "complete", "remember rule", "rule", "model", "mode", "word", "mark", "think", "interrupts too", "clear"} {
 			if lipgloss.Width(strings.Join(toks, sep)) <= a.w-2 {
 				break
 			}
@@ -830,7 +918,11 @@ func (a *App) shortcutsLine() string {
 
 func (a *App) inputView() string {
 	prompt := StylePrompt.Render("❯ ")
-	return prompt + a.input.View()
+	view := a.input.View()
+	if a.iAnchor >= 0 {
+		view = a.paintInputSel(view)
+	}
+	return prompt + view
 }
 
 func (a *App) permView() string {

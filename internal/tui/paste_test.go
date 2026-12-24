@@ -33,7 +33,7 @@ func TestFileURIPath(t *testing.T) {
 }
 
 func TestPasteChipExpand(t *testing.T) {
-	a := &App{pastes: map[int]string{1: "https://example.com/x", 2: "long text here"}}
+	a := &App{iAnchor: -1, pastes: map[int]string{1: "https://example.com/x", 2: "long text here"}}
 	out, imgs := a.expandPastes("look [link #1] and [pasted #2] ok")
 	if out != "look https://example.com/x and long text here ok" || len(imgs) != 0 {
 		t.Fatalf("got %q", out)
@@ -61,7 +61,7 @@ func TestDataURIPasteRegex(t *testing.T) {
 }
 
 func TestChipReuse(t *testing.T) {
-	a := &App{input: textarea.New(), pastes: map[int]string{}, pasteImgs: map[int]provider.Image{}}
+	a := &App{iAnchor: -1, input: textarea.New(), pastes: map[int]string{}, pasteImgs: map[int]provider.Image{}}
 	if a.nextImgNum() != 1 {
 		t.Fatal("empty input should yield #1")
 	}

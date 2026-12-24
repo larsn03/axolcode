@@ -101,6 +101,7 @@ func (a *App) insertPaste(raw string) {
 
 // insertChip places a label at the cursor and keeps the input tidy.
 func (a *App) insertChip(label string) {
+	a.takeSel() // a paste replaces whatever was marked
 	a.input.InsertString(" " + label + " ")
 	a.resizeInput()
 }
@@ -114,6 +115,7 @@ func (a *App) insertChipMention(target string) {
 		a.insertChip(fmt.Sprintf("[link #%d]", n))
 		return
 	}
+	a.takeSel()
 	a.input.InsertString(" @" + target + " ")
 	a.resizeInput()
 }

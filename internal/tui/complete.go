@@ -238,6 +238,7 @@ func (a *App) cmpWindow() (top, shown int) {
 
 // cmpAccept copies the selected candidate into the input.
 func (a *App) cmpAccept() {
+	a.takeSel()
 	if !a.cmp.on || len(a.cmp.list) == 0 {
 		return
 	}

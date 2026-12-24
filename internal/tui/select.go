@@ -101,13 +101,19 @@ func overlaySelect(lines []string, from, to vpPos) []string {
 		if !on {
 			continue
 		}
-		pre := ansi.Truncate(out[i], lo, "")
-		mid := ansi.Truncate(ansi.TruncateLeft(out[i], lo, ""), hi-lo, "")
-		mid = "\x1b[7m" + strings.ReplaceAll(mid, "\x1b[0m", "\x1b[0m\x1b[7m") + "\x1b[27m"
-		post := ansi.TruncateLeft(out[i], hi, "")
-		out[i] = pre + mid + post
+		out[i] = paintRange(out[i], lo, hi)
 	}
 	return out
+}
+
+// paintRange inverse-videoes columns [lo,hi) of a styled line: raw inverse,
+// re-asserted after every embedded reset (color-only SGR never clears it).
+func paintRange(s string, lo, hi int) string {
+	pre := ansi.Truncate(s, lo, "")
+	mid := ansi.Truncate(ansi.TruncateLeft(s, lo, ""), hi-lo, "")
+	mid = "\x1b[7m" + strings.ReplaceAll(mid, "\x1b[0m", "\x1b[0m\x1b[7m") + "\x1b[27m"
+	post := ansi.TruncateLeft(s, hi, "")
+	return pre + mid + post
 }
 
 // selectionText returns the plain text under the selection.
