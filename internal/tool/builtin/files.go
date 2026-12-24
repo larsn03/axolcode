@@ -140,7 +140,7 @@ func (t *EditFile) Name() string { return "edit_file" }
 func (t *EditFile) Def() provider.ToolSchema {
 	return provider.ToolSchema{
 		Name:        "edit_file",
-		Description: "Apply one or more exact find-and-replace edits to an existing file in a single atomic step. Every oldText must be unique in the file (or replace_all=true). Edits apply in order; the file is only written if all succeed.",
+		Description: "Apply one or more exact find-and-replace edits to an existing file in a single atomic step. Always read_file the file first and copy its exact current text (whitespace matters) into oldText. Every oldText must be unique in the file (or replace_all=true); keep each oldText minimal — never span large unchanged regions. Several disjoint edits to one file go in a single call. Edits apply in order; the file is only written if all succeed.",
 		Params: map[string]any{
 			"type": "object",
 			"properties": map[string]any{

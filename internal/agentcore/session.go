@@ -389,6 +389,7 @@ func (s *Session) buildEnvInfo(ctx context.Context) string {
 		if len(lines) >= 2 {
 			extra = append(extra, "Platform: "+lines[1]+" ("+runtime.GOOS+"/"+s.archHint()+")")
 		}
+		extra = append(extra, "Today: "+time.Now().Format("2006-01-02 (Monday)"))
 		if len(lines) >= 3 {
 			extra = append(extra, "Working dir: "+lines[2])
 		}

@@ -60,6 +60,11 @@ search:
 - **Agentic loop with real tools** — bash (foreground & background), read /
   write / edit files, glob, grep (ripgrep-aware), `web_search` + `web_fetch`,
   todo planning, and `ask_user` when it needs you.
+- **Engineering discipline** — inspect before you change: the agent reads
+  files first, patches them with exact-match edits instead of whole-file
+  rewrites, changes only what the task requires, verifies with the project's
+  own build/test commands, keeps throwaway scratch files in `/tmp`, and
+  never commits unless you ask.
 - **Permission modes** — `manual` (approve each change), `accept_edits`,
   `plan` (read-only thinking mode), `yolo`. Rules like
   `Bash(git status*)` or `edit(./src/**)` let you allow/ask/deny precisely;
