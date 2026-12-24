@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/charmbracelet/bubbletea"
@@ -51,10 +52,9 @@ func (a *App) insertPaste(raw string) {
 			a.setStatus("pasted image: bad base64")
 			return
 		}
-		if _, ok := a.addPastedImage(normalizeImgExt(m[1]), data); !ok {
-			return // addPastedImage already explained why
+		if n, ok := a.addPastedImage(normalizeImgExt(m[1]), data); ok {
+			a.insertChip(fmt.Sprintf("[image #%d]", n))
 		}
-		a.insertChip(fmt.Sprintf("[image #%d]", a.pasteImgN))
 		return
 	}
 
@@ -89,17 +89,14 @@ func (a *App) insertPaste(raw string) {
 		}
 	}
 
-	a.pasteN++
-	if a.pastes == nil {
-		a.pastes = map[int]string{}
-	}
+	n := a.nextPasteNum()
 	if isURL(text) {
-		a.pastes[a.pasteN] = text
-		a.insertChip(fmt.Sprintf("[link #%d]", a.pasteN))
+		a.pastes[n] = text
+		a.insertChip(fmt.Sprintf("[link #%d]", n))
 		return
 	}
-	a.pastes[a.pasteN] = raw
-	a.insertChip(fmt.Sprintf("[pasted #%d]", a.pasteN))
+	a.pastes[n] = raw
+	a.insertChip(fmt.Sprintf("[pasted #%d]", n))
 }
 
 // insertChip places a label at the cursor and keeps the input tidy.
@@ -112,12 +109,9 @@ func (a *App) insertChip(label string) {
 // remote URL into a link chip.
 func (a *App) insertChipMention(target string) {
 	if isURL(target) {
-		a.pasteN++
-		if a.pastes == nil {
-			a.pastes = map[int]string{}
-		}
-		a.pastes[a.pasteN] = target
-		a.insertChip(fmt.Sprintf("[link #%d]", a.pasteN))
+		n := a.nextPasteNum()
+		a.pastes[n] = target
+		a.insertChip(fmt.Sprintf("[link #%d]", n))
 		return
 	}
 	a.input.InsertString(" @" + target + " ")
@@ -126,20 +120,69 @@ func (a *App) insertChipMention(target string) {
 
 // addPastedImage stores clipboard image bytes for the next send.
 func (a *App) addPastedImage(mime string, data []byte) (int, bool) {
-	if a.pasteImgs == nil {
-		a.pasteImgs = map[int]provider.Image{}
-	}
 	if len(data) > atMaxImageKB*1024 {
 		a.setStatus(fmt.Sprintf("pasted image too big (%d KB, cap %d MB)", len(data)/1024, atMaxImageKB/1024))
 		return 0, false
 	}
+	n := a.nextImgNum() // also prunes payloads whose chips were deleted
 	if len(a.pasteImgs) >= atMaxImages {
 		a.setStatus(fmt.Sprintf("already %d images pasted into this message", atMaxImages))
 		return 0, false
 	}
-	a.pasteImgN++
-	a.pasteImgs[a.pasteImgN] = provider.Image{MIME: mime, Data: base64.StdEncoding.EncodeToString(data)}
-	return a.pasteImgN, true
+	a.pasteImgs[n] = provider.Image{MIME: mime, Data: base64.StdEncoding.EncodeToString(data)}
+	return n, true
+}
+
+// chipNums collects chip numbers still referenced in an input string.
+func chipNums(val string, res ...*regexp.Regexp) map[int]bool {
+	used := map[int]bool{}
+	for _, re := range res {
+		for _, sm := range re.FindAllStringSubmatch(val, -1) {
+			if n, err := strconv.Atoi(sm[1]); err == nil {
+				used[n] = true
+			}
+		}
+	}
+	return used
+}
+
+// nextPasteNum reuses freed slots: delete [pasted #1] from the input and
+// the next paste is #1 again — pi does the same, numbers describe the
+// current message, not paste history. Orphaned payloads are pruned.
+func (a *App) nextPasteNum() int {
+	if a.pastes == nil {
+		a.pastes = map[int]string{}
+	}
+	used := chipNums(a.input.Value(), rePasteChip, reLinkChip)
+	for k := range a.pastes {
+		if !used[k] {
+			delete(a.pastes, k)
+		}
+	}
+	return firstFree(used, 512)
+}
+
+// nextImgNum is the [image #N] counterpart of nextPasteNum.
+func (a *App) nextImgNum() int {
+	if a.pasteImgs == nil {
+		a.pasteImgs = map[int]provider.Image{}
+	}
+	used := chipNums(a.input.Value(), reImgChip)
+	for k := range a.pasteImgs {
+		if !used[k] {
+			delete(a.pasteImgs, k)
+		}
+	}
+	return firstFree(used, atMaxImages+1)
+}
+
+func firstFree(used map[int]bool, cap int) int {
+	for n := 1; n <= cap; n++ {
+		if !used[n] {
+			return n
+		}
+	}
+	return cap + 1
 }
 
 // expandPastes swaps chips for content right before sending; pasted images

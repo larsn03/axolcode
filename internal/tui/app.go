@@ -25,7 +25,7 @@ import (
 )
 
 // Version is set via ldflags at build time.
-var Version = "0.15.0-dev"
+var Version = "0.15.1-dev"
 
 // Messages exchanged with the agent goroutine.
 type (
@@ -82,11 +82,9 @@ type App struct {
 	picker   *pickerState
 	cmp      cmpState
 
-	held      []string  // esc/[ suspects from possible split mouse reports
-	lastWheel time.Time // recent wheel means held suspects are residue
-	pasteN    int       // chip counter for bracketed pastes
-	pastes    map[int]string
-	pasteImgN int                    // chip counter for pasted clipboard images
+	held      []string               // esc/[ suspects from possible split mouse reports
+	lastWheel time.Time              // recent wheel means held suspects are residue
+	pastes    map[int]string         // [pasted #N] / [link #N] chip payloads
 	pasteImgs map[int]provider.Image // [image #N] chip payload, sent as real parts
 
 	status   string
@@ -274,8 +272,8 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case clipMsg:
 		switch {
 		case msg.mime != "":
-			if _, ok := a.addPastedImage(msg.mime, msg.data); ok {
-				a.insertChip(fmt.Sprintf("[image #%d]", a.pasteImgN))
+			if n, ok := a.addPastedImage(msg.mime, msg.data); ok {
+				a.insertChip(fmt.Sprintf("[image #%d]", n))
 			}
 		case msg.text != "":
 			a.insertPaste(msg.text)

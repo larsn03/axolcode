@@ -4,6 +4,9 @@ import (
 	"encoding/base64"
 	"strings"
 	"testing"
+
+	"github.com/charmbracelet/bubbles/textarea"
+	"github.com/larsn03/axolcode/internal/provider"
 )
 
 func TestSniffImage(t *testing.T) {
@@ -54,5 +57,32 @@ func TestDataURIPasteRegex(t *testing.T) {
 	}
 	if m := reImgSrc.FindStringSubmatch(`<img width="10" src="https://cdn.example/a.png">`); m == nil || m[1] != "https://cdn.example/a.png" {
 		t.Fatal("img src url")
+	}
+}
+
+func TestChipReuse(t *testing.T) {
+	a := &App{input: textarea.New(), pastes: map[int]string{}, pasteImgs: map[int]provider.Image{}}
+	if a.nextImgNum() != 1 {
+		t.Fatal("empty input should yield #1")
+	}
+	a.input.SetValue("look [image #2] and [image #3]")
+	if a.nextImgNum() != 1 {
+		t.Fatal("free 1 should be reused")
+	}
+	a.input.SetValue("[image #1] x")
+	if n := a.nextImgNum(); n != 2 {
+		t.Fatalf("got %d", n)
+	}
+	a.input.SetValue("")
+	if a.nextImgNum() != 1 || len(a.pasteImgs) != 0 {
+		t.Fatalf("prune failed: %v", a.pasteImgs)
+	}
+	a.input.SetValue("[pasted #1] [link #2]")
+	a.pastes = map[int]string{1: "a", 2: "b", 7: "gone"}
+	if a.nextPasteNum() != 3 {
+		t.Fatal("paste numbering")
+	}
+	if _, ok := a.pastes[7]; ok {
+		t.Fatal("orphan not pruned")
 	}
 }
