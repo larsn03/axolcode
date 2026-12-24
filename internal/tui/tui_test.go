@@ -68,9 +68,10 @@ func TestSelLogic(t *testing.T) {
 		t.Fatalf("span got %q", got)
 	}
 	painted := overlaySelect(a.vlines, vpPos{0, 0}, vpPos{0, 5})
-	// (lipgloss strips styling in headless tests, so compare against the
-	// style's own output rather than raw escape codes)
-	if !strings.Contains(painted[0], selectStyle.Render("hello")) || !strings.HasSuffix(painted[0], " world\x1b[0m done") {
+	// raw inverse is injected and survives embedded resets on any line
+	a1 := strings.Index(painted[0], "\x1b[7m")
+	a2 := strings.Index(painted[0], "\x1b[27m")
+	if a1 < 0 || a2 < 0 || a2 < a1 || !strings.Contains(painted[0][a1:a2], "hello") {
 		t.Fatalf("overlay %q", painted[0])
 	}
 	if painted[1] != a.vlines[1] || painted[2] != a.vlines[2] {

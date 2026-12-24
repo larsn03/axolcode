@@ -25,7 +25,7 @@ import (
 )
 
 // Version is set via ldflags at build time.
-var Version = "0.16.1-dev"
+var Version = "0.16.2-dev"
 
 // Messages exchanged with the agent goroutine.
 type (

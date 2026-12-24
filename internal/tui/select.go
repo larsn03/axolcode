@@ -88,6 +88,11 @@ func selColRange(line string, i int, from, to vpPos) (lo, hi int, on bool) {
 }
 
 // overlaySelect paints the selection inverse on a copy of the lines.
+// lipgloss.Render is no good here: rendered markdown is a parade of
+// \x1b[0m resets, and the first one wipes the reverse attribute, so only
+// plainly-styled lines (thinking, tool heads) ever showed a highlight.
+// Injecting the raw inverse and re-asserting it after every reset keeps
+// every line lit — SGR color changes alone never clear reverse.
 func overlaySelect(lines []string, from, to vpPos) []string {
 	out := make([]string, len(lines))
 	copy(out, lines)
@@ -98,8 +103,9 @@ func overlaySelect(lines []string, from, to vpPos) []string {
 		}
 		pre := ansi.Truncate(out[i], lo, "")
 		mid := ansi.Truncate(ansi.TruncateLeft(out[i], lo, ""), hi-lo, "")
+		mid = "\x1b[7m" + strings.ReplaceAll(mid, "\x1b[0m", "\x1b[0m\x1b[7m") + "\x1b[27m"
 		post := ansi.TruncateLeft(out[i], hi, "")
-		out[i] = pre + selectStyle.Render(mid) + post
+		out[i] = pre + mid + post
 	}
 	return out
 }
