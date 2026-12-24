@@ -25,7 +25,7 @@ import (
 )
 
 // Version is set via ldflags at build time.
-var Version = "0.15.1-dev"
+var Version = "0.16.0-dev"
 
 // Messages exchanged with the agent goroutine.
 type (
@@ -86,6 +86,13 @@ type App struct {
 	lastWheel time.Time              // recent wheel means held suspects are residue
 	pastes    map[int]string         // [pasted #N] / [link #N] chip payloads
 	pasteImgs map[int]provider.Image // [image #N] chip payload, sent as real parts
+
+	// mouse selection over the transcript (see select.go)
+	vlines   []string // wrapped transcript lines, kept for hit-testing/copy
+	selFrom  vpPos    // anchor corner
+	selTo    vpPos    // moving corner
+	selLive  bool     // drag in progress
+	selShown bool     // finished selection still highlighted
 
 	status   string
 	quitting bool
@@ -266,7 +273,16 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, cmd
 
 	case escHoldMsg:
-		a.releaseHeld(true)
+		a.releaseHeld()
+		return a, nil
+
+	case copiedMsg:
+		switch msg.n {
+		case -1:
+			a.setStatus("copy needs wl-copy, xclip or xsel")
+		default:
+			a.setStatus(fmt.Sprintf("copied %d characters to the clipboard", msg.n))
+		}
 		return a, nil
 
 	case clipMsg:
@@ -297,7 +313,35 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				a.viewport.LineDown(3)
 				a.checkPin()
 				a.refresh()
+			case tea.MouseButtonLeft:
+				// press inside the transcript starts a text selection
+				if p, ok := a.vpCell(msg.X, msg.Y); ok {
+					a.selFrom, a.selTo, a.selLive, a.selShown = p, p, true, false
+					a.refresh()
+				}
 			}
+		}
+		// drag extends the selection; release copies it to the clipboard
+		if msg.Action == tea.MouseActionMotion && a.selLive {
+			if p, ok := a.vpCell(msg.X, msg.Y); ok {
+				a.selTo = p
+				a.refresh()
+			}
+			return a, nil
+		}
+		if msg.Action == tea.MouseActionRelease && a.selLive {
+			a.selLive = false
+			if p, ok := a.vpCell(msg.X, msg.Y); ok {
+				a.selTo = p
+			}
+			text := a.selectionText()
+			a.selShown = text != ""
+			a.refresh()
+			if text == "" {
+				a.setStatus("selection cleared")
+				return a, nil
+			}
+			return a, copyClipCmd(text)
 		}
 		return a, nil
 	}
@@ -374,7 +418,7 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return a, tea.Tick(250*time.Millisecond, func(time.Time) tea.Msg { return escHoldMsg{} })
 		}
 		if len(a.held) > 0 {
-			a.releaseHeld(false)
+			a.releaseHeld()
 		}
 	}
 
@@ -493,6 +537,11 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // doEsc is the ESC action, shared by the key handler and the mouse-fragment
 // replay above.
 func (a *App) doEsc() tea.Cmd {
+	if a.clearSel() {
+		a.refresh()
+		a.setStatus("selection cleared")
+		return nil
+	}
 	if a.cmp.on {
 		a.closeCmp()
 		return nil
@@ -507,17 +556,17 @@ func (a *App) doEsc() tea.Cmd {
 	return nil
 }
 
-// releaseHeld decides what the held esc/[ fragments were: mouse residue
-// (swallow) or genuine keystrokes (replay into the input).
-func (a *App) releaseHeld(timeout bool) {
+// releaseHeld replays held esc/[/alt+ suspects as the genuine keystrokes
+// they were. Mouse residue never gets here as a timeout: the trailing
+// fragment of a split SGR report trips the leak filter (or a real
+// MouseMsg lands), and both drop the held chain outright. Swallowing on
+// timeout instead would eat a real ESC typed right after scrolling.
+func (a *App) releaseHeld() {
 	if len(a.held) == 0 {
 		return
 	}
 	chain := a.held
 	a.held = nil
-	if timeout && time.Since(a.lastWheel) < 1500*time.Millisecond {
-		return // a two-finger scroll just passed through — those bytes were mouse
-	}
 	for _, h := range chain {
 		if h == "esc" {
 			a.doEsc()
@@ -879,7 +928,14 @@ func (a *App) refresh() {
 	if live != "" {
 		content += "\n\n" + live
 	}
-	a.viewport.SetContent(wrapToWidth(content, a.w))
+	wrapped := wrapToWidth(content, a.w)
+	a.vlines = strings.Split(wrapped, "\n")
+	if a.selLive || a.selShown {
+		if from, to, ok := a.normalizedSel(); ok {
+			wrapped = strings.Join(overlaySelect(a.vlines, from, to), "\n")
+		}
+	}
+	a.viewport.SetContent(wrapped)
 	if a.pinned {
 		a.viewport.SetYOffset(1 << 30)
 	}

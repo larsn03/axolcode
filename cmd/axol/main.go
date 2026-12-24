@@ -44,6 +44,17 @@ func main() {
 		RunE:  doctor,
 	})
 
+	// explicit: the positional project-dir arg would otherwise swallow
+	// cobra's built-in version command
+	root.AddCommand(&cobra.Command{
+		Use:                "version",
+		Short:              "Print the version",
+		DisableFlagParsing: true,
+		Run: func(c *cobra.Command, _ []string) {
+			fmt.Fprintf(c.OutOrStdout(), "axol version %s (%s)\n", version, commit)
+		},
+	})
+
 	if err := root.Execute(); err != nil {
 		fmt.Fprintln(os.Stderr, "axol:", err)
 		os.Exit(1)

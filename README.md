@@ -112,7 +112,11 @@ search:
   from any app lands as `[image #1]` — `ctrl+v` pulls it off the system
   clipboard and a vision model actually sees it. In the transcript,
   mentions render as compact purple `⛁` chips. Two-finger scrolling never
-  leaks escape crumbs into your text.
+  leaks escape crumbs into your text. And since the app needs the mouse for
+  all that, **you can still highlight anything**: drag over the transcript
+  and release — the selection is copied to your system clipboard (`esc`
+  clears the highlight). Prefer the old way? `ui.mouse: false` hands the
+  mouse back to your terminal.
 
 ## Commands & keys
 
@@ -124,6 +128,7 @@ search:
 | `paste` | links/bulk text become chips — expanded only when sent |
 | `ctrl+v` | paste from the system clipboard (images land as attachments) |
 | `ctrl+t` / `ctrl+o` | show/hide thinking blocks · show/hide tool output |
+| mouse drag | highlight transcript text — release copies it to your clipboard |
 | `y` / `n` / `a` | answer permission prompts (`a` = always allow suggested rule) |
 | `/model [ref]` · `/mode [m]` | switch model / permission mode |
 | `/resume` · `/new` · `/compact` · `/context` | session management |

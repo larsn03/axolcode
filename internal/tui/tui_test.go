@@ -51,3 +51,33 @@ func TestMouseLeakFilter(t *testing.T) {
 		}
 	}
 }
+
+func TestSelLogic(t *testing.T) {
+	styled := "\x1b[38;2;1;2;3mhello world\x1b[0m done"
+	a := &App{vlines: []string{styled, "second line here", "third"}}
+	a.selFrom, a.selTo = vpPos{0, 6}, vpPos{1, 6}
+	if got := a.selectionText(); got != "world done\nsecond" {
+		t.Fatalf("multi-line got %q", got)
+	}
+	a.selFrom, a.selTo = vpPos{1, 6}, vpPos{0, 6}
+	if got := a.selectionText(); got != "world done\nsecond" {
+		t.Fatalf("reversed got %q", got)
+	}
+	a.selFrom, a.selTo = vpPos{0, 0}, vpPos{2, 5}
+	if got := a.selectionText(); got != "hello world done\nsecond line here\nthird" {
+		t.Fatalf("span got %q", got)
+	}
+	painted := overlaySelect(a.vlines, vpPos{0, 0}, vpPos{0, 5})
+	// (lipgloss strips styling in headless tests, so compare against the
+	// style's own output rather than raw escape codes)
+	if !strings.Contains(painted[0], selectStyle.Render("hello")) || !strings.HasSuffix(painted[0], " world\x1b[0m done") {
+		t.Fatalf("overlay %q", painted[0])
+	}
+	if painted[1] != a.vlines[1] || painted[2] != a.vlines[2] {
+		t.Fatal("overlay leaked to other lines")
+	}
+	a.selFrom, a.selTo = vpPos{0, 3}, vpPos{0, 3}
+	if a.selectionText() != "" {
+		t.Fatal("click should not copy")
+	}
+}
