@@ -25,7 +25,7 @@ import (
 )
 
 // Version is set via ldflags at build time.
-var Version = "0.16.0-dev"
+var Version = "0.16.1-dev"
 
 // Messages exchanged with the agent goroutine.
 type (
@@ -315,7 +315,7 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				a.refresh()
 			case tea.MouseButtonLeft:
 				// press inside the transcript starts a text selection
-				if p, ok := a.vpCell(msg.X, msg.Y); ok {
+				if p, ok := a.vpCell(msg.X, msg.Y, false); ok {
 					a.selFrom, a.selTo, a.selLive, a.selShown = p, p, true, false
 					a.refresh()
 				}
@@ -323,7 +323,7 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		// drag extends the selection; release copies it to the clipboard
 		if msg.Action == tea.MouseActionMotion && a.selLive {
-			if p, ok := a.vpCell(msg.X, msg.Y); ok {
+			if p, ok := a.vpCell(msg.X, msg.Y, true); ok {
 				a.selTo = p
 				a.refresh()
 			}
@@ -331,7 +331,7 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if msg.Action == tea.MouseActionRelease && a.selLive {
 			a.selLive = false
-			if p, ok := a.vpCell(msg.X, msg.Y); ok {
+			if p, ok := a.vpCell(msg.X, msg.Y, true); ok {
 				a.selTo = p
 			}
 			text := a.selectionText()
@@ -669,13 +669,18 @@ func (a *App) header() string {
 	if gap < 1 {
 		gap = 1
 	}
-	return lipgloss.JoinHorizontal(lipgloss.Left,
+	head := lipgloss.JoinHorizontal(lipgloss.Left,
 		StylePrompt.Render(strings.Repeat("━", min(12, a.w))),
 		StylePrompt.Render(left),
 		style.Render(mid),
 		StyleFaint.Render(strings.Repeat(" ", gap)),
 		right,
 	)
+	// the selection hit-test assumes the header is exactly one line
+	if a.w > 0 && lipgloss.Width(head) > a.w {
+		return ansi.Truncate(head, a.w, "")
+	}
+	return head
 }
 
 func (a *App) statusLine() string {

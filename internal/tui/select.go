@@ -19,17 +19,38 @@ import (
 type vpPos struct{ line, col int }
 
 // vpTop is the screen row where the transcript viewport begins (0-based).
-func (a *App) vpTop() int { return lipgloss.Height(a.header()) + 1 }
+// The view is header + "\n" + viewport: the header itself is one line, so
+// the viewport starts right below it. Counting the separator twice put
+// every selection a row above the cursor.
+func (a *App) vpTop() int { return lipgloss.Height(a.header()) }
 
-// vpCell maps a screen mouse cell to a transcript position; ok=false when
-// the point is outside the transcript (status bar, input, …).
-func (a *App) vpCell(x, y int) (vpPos, bool) {
+// vpCell maps a screen mouse cell to a transcript position. Strict mode
+// (press) requires a real hit; clamp mode (drag/release) lets the pointer
+// wander over the status bar or past the edges, snapping the selection to
+// the nearest transcript line so drags never stick.
+func (a *App) vpCell(x, y int, clampV bool) (vpPos, bool) {
 	top := a.vpTop()
-	if y < top || y >= top+a.viewport.Height {
+	inside := y >= top && y < top+a.viewport.Height
+	if !inside && !clampV {
 		return vpPos{}, false
 	}
+	if !inside && (a.selFrom.line < 0 || len(a.vlines) == 0) {
+		return vpPos{}, false
+	}
+	if y < top {
+		y = top
+	}
+	if y >= top+a.viewport.Height {
+		y = top + a.viewport.Height - 1
+	}
 	line := a.viewport.YOffset + (y - top)
-	if line < 0 || line >= len(a.vlines) {
+	if line < 0 {
+		line = 0
+	}
+	if line >= len(a.vlines) {
+		line = len(a.vlines) - 1
+	}
+	if line < 0 {
 		return vpPos{}, false
 	}
 	if x < 0 {
